@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { AlertTriangle, ArrowDownToLine, Magnet } from 'lucide-react'
 import { useApp } from './state'
 import { TitleBar } from './components/TitleBar'
@@ -8,23 +8,46 @@ import { StatsStrip } from './components/StatsStrip'
 import { DownloadList } from './components/DownloadList'
 import { DetailPanel } from './components/DetailPanel'
 import { StatusBar } from './components/StatusBar'
-import { AddDownloadModal } from './components/AddDownloadModal'
-import { SettingsModal } from './components/SettingsModal'
-import { QueueManagerModal } from './components/QueueManagerModal'
-import { UpdateModal } from './components/UpdateModal'
-import { NewLinkModal } from './components/NewLinkModal'
-import { GithubBrowser } from './components/GithubBrowser'
-import { MangaBrowser } from './components/MangaBrowser'
-import { NyaaBrowser } from './components/NyaaBrowser'
-import { PodcastBrowser } from './components/PodcastBrowser'
 import { ShareBrowser, ShareIncomingModal } from './components/ShareBrowser'
-import { UsagePage } from './components/UsagePage'
-import { OsPage } from './components/OsPage'
 import { SupportPrompt } from './components/SupportPrompt'
 import { ShutdownBanner } from './components/ShutdownBanner'
 import { Toasts } from './components/Toasts'
 import { Logo } from './components/primitives'
 import { cleanIpcError } from './lib/format'
+
+const AddDownloadModal = lazy(() =>
+  import('./components/AddDownloadModal').then((m) => ({ default: m.AddDownloadModal }))
+)
+const SettingsModal = lazy(() =>
+  import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal }))
+)
+const QueueManagerModal = lazy(() =>
+  import('./components/QueueManagerModal').then((m) => ({ default: m.QueueManagerModal }))
+)
+const UpdateModal = lazy(() =>
+  import('./components/UpdateModal').then((m) => ({ default: m.UpdateModal }))
+)
+const NewLinkModal = lazy(() =>
+  import('./components/NewLinkModal').then((m) => ({ default: m.NewLinkModal }))
+)
+const GithubBrowser = lazy(() =>
+  import('./components/GithubBrowser').then((m) => ({ default: m.GithubBrowser }))
+)
+const MangaBrowser = lazy(() =>
+  import('./components/MangaBrowser').then((m) => ({ default: m.MangaBrowser }))
+)
+const NyaaBrowser = lazy(() =>
+  import('./components/NyaaBrowser').then((m) => ({ default: m.NyaaBrowser }))
+)
+const PodcastBrowser = lazy(() =>
+  import('./components/PodcastBrowser').then((m) => ({ default: m.PodcastBrowser }))
+)
+const UsagePage = lazy(() =>
+  import('./components/UsagePage').then((m) => ({ default: m.UsagePage }))
+)
+const OsPage = lazy(() =>
+  import('./components/OsPage').then((m) => ({ default: m.OsPage }))
+)
 
 function base64(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer)
@@ -47,7 +70,9 @@ export function App(): React.JSX.Element {
     settings,
     view,
     settingsOpen,
-    updateOpen
+    queuesOpen,
+    updateOpen,
+    newLinkId
   } = useApp()
   const [dropping, setDropping] = useState(false)
   const [dropKind, setDropKind] = useState<'url' | 'torrent'>('url')
@@ -139,52 +164,56 @@ export function App(): React.JSX.Element {
         <Sidebar />
         <main className="flex min-w-0 flex-1 flex-col">
           <TopBar />
-          {view === 'github' ? (
-            <GithubBrowser />
-          ) : view === 'manga' ? (
-            <MangaBrowser />
-          ) : view === 'nyaa' ? (
-            <NyaaBrowser />
-          ) : view === 'podcast' ? (
-            <PodcastBrowser />
-          ) : view === 'share' ? (
-            <ShareBrowser />
-          ) : view === 'usage' ? (
-            <UsagePage />
-          ) : view === 'os' ? (
-            <OsPage />
-          ) : (
-            <>
-              {!settings.focusMode ? <StatsStrip /> : null}
-              <div className="flex min-h-0 flex-1">
-                <div className="flex min-w-0 flex-1 flex-col">
-                  {loadError ? (
-                    <div className="scroll-y flex-1 p-5">
-                      <div className="mx-auto mt-16 flex max-w-md items-start gap-3 rounded-xl2 border border-bad/30 bg-bad/8 p-4">
-                        <AlertTriangle size={18} className="mt-0.5 text-bad" />
-                        <div>
-                          <div className="text-[12px] font-semibold text-bad">Could not load the app state</div>
-                          <p className="mt-1 text-[10.5px] leading-relaxed text-muted">{loadError}</p>
+          <Suspense fallback={null}>
+            {view === 'github' ? (
+              <GithubBrowser />
+            ) : view === 'manga' ? (
+              <MangaBrowser />
+            ) : view === 'nyaa' ? (
+              <NyaaBrowser />
+            ) : view === 'podcast' ? (
+              <PodcastBrowser />
+            ) : view === 'share' ? (
+              <ShareBrowser />
+            ) : view === 'usage' ? (
+              <UsagePage />
+            ) : view === 'os' ? (
+              <OsPage />
+            ) : (
+              <>
+                {!settings.focusMode ? <StatsStrip /> : null}
+                <div className="flex min-h-0 flex-1">
+                  <div className="flex min-w-0 flex-1 flex-col">
+                    {loadError ? (
+                      <div className="scroll-y flex-1 p-5">
+                        <div className="mx-auto mt-16 flex max-w-md items-start gap-3 rounded-xl2 border border-bad/30 bg-bad/8 p-4">
+                          <AlertTriangle size={18} className="mt-0.5 text-bad" />
+                          <div>
+                            <div className="text-[12px] font-semibold text-bad">Could not load the app state</div>
+                            <p className="mt-1 text-[10.5px] leading-relaxed text-muted">{loadError}</p>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  ) : (
-                    <DownloadList />
-                  )}
+                    ) : (
+                      <DownloadList />
+                    )}
+                  </div>
+                  <DetailPanel />
                 </div>
-                <DetailPanel />
-              </div>
-            </>
-          )}
+              </>
+            )}
+          </Suspense>
         </main>
       </div>
       <StatusBar />
 
-      <AddDownloadModal />
-      <SettingsModal />
-      <QueueManagerModal />
-      <UpdateModal />
-      <NewLinkModal />
+      <Suspense fallback={null}>
+        {addOpen ? <AddDownloadModal /> : null}
+        {settingsOpen ? <SettingsModal /> : null}
+        {queuesOpen ? <QueueManagerModal /> : null}
+        {updateOpen ? <UpdateModal /> : null}
+        {newLinkId ? <NewLinkModal /> : null}
+      </Suspense>
       <ShareIncomingModal />
       <SupportPrompt open={supportPromptOpen} onClose={() => setSupportPromptOpen(false)} />
       <ShutdownBanner />
