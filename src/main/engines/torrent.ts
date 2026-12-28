@@ -5,6 +5,7 @@ import type { DownloadTask, TorrentFileEntry } from '@shared/types'
 import { proxiedFetch } from '../proxy'
 import type { EngineHost, TaskHandle } from './http'
 import { ensureDir } from '../util'
+import { assertSafePublicUrl, isSafePublicUrl, sanitizeMagnetUri } from './netGuard'
 
 type AnyTorrent = any
 
@@ -57,9 +58,8 @@ export class TorrentEngine {
     if (!session) throw new Error('Torrent is not active; trackers will apply when it is started.')
     const normalized = [...new Set(trackers.map((value) => value.trim()).filter(Boolean))].slice(0, 50)
     for (const tracker of normalized) {
-      let parsed: URL
-      try { parsed = new URL(tracker) } catch { throw new Error(`Invalid tracker URL: ${tracker}`) }
-      if (!['udp:', 'http:', 'https:'].includes(parsed.protocol)) throw new Error(`Unsupported tracker protocol: ${parsed.protocol}`)
+      const check = isSafePublicUrl(tracker, ['udp:', 'http:', 'https:'])
+      if (!check.ok) throw new Error(check.reason || `Unsafe tracker URL: ${tracker}`)
     }
     const discovery = session.torrent.discovery
     for (const tracker of normalized) {
@@ -303,10 +303,11 @@ export class TorrentEngine {
     await ensureDir(task.dir)
     const settings = this.host.settings()
 
+    const cleanUri = typeof input.uri === 'string' && /^magnet:?/i.test(input.uri) ? sanitizeMagnetUri(input.uri) : input.uri
     let source: any =
       input.data ||
       input.torrentFile ||
-      (input.uri?.startsWith('base64:') ? Buffer.from(input.uri.slice(7), 'base64') : input.uri)
+      (cleanUri?.startsWith('base64:') ? Buffer.from(cleanUri.slice(7), 'base64') : cleanUri)
 
     if (!input.data && /^https?:/i.test(input.uri || '') && /\.torrent(?:$|[?#])/i.test(input.uri || '')) {
       try {
@@ -328,7 +329,7 @@ export class TorrentEngine {
         resolve()
       }
 
-      const trackers = [...new Set([...(task.torrent?.trackers || []), ...DEFAULT_TRACKERS])]
+      const trackers = [...new Set([...(task.torrent?.trackers || []), ...DEFAULT_TRACKERS])].filter((tr) => isSafePublicUrl(tr, ['udp:', 'http:', 'https:']).ok)
       const addOptions: Record<string, unknown> = {
         path: task.dir,
         announce: trackers
@@ -608,6 +609,7 @@ export class TorrentEngine {
   }
 
   private async fetchTorrentSource(uri: string, userAgent: string): Promise<Buffer> {
+    await assertSafePublicUrl(uri, ['http:', 'https:'], { resolveDns: true })
     const response = await proxiedFetch(uri, { headers: { 'user-agent': userAgent, accept: 'application/x-bittorrent, application/octet-stream, */*' }, signal: AbortSignal.timeout(30_000) })
     if (!response.ok) {
       await response.body?.cancel().catch(() => undefined)
