@@ -45,6 +45,10 @@ data class TaskItem(
     var speed: Long = 0L,
     var status: TaskStatus = TaskStatus.QUEUED,
     var connections: Int = 4,
+    /** Origin validators captured at probe time; used by Pulse Sync and safe resume. */
+    var etag: String? = null,
+    var lastModified: String? = null,
+    var resumable: Boolean = false,
     var segments: List<Segment> = emptyList(),
     var error: String? = null,
     var filePath: String? = null,

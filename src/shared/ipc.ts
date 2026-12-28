@@ -76,6 +76,7 @@ export const IP = {
   shareRespond: 'pulse:share-respond',
   shareChooseFiles: 'pulse:share-choose-files',
   shareSend: 'pulse:share-send',
+  shareSendSync: 'pulse:share-send-sync',
   shareCancel: 'pulse:share-cancel',
   shareSetAlias: 'pulse:share-set-alias',
   shareOpen: 'pulse:share-open',

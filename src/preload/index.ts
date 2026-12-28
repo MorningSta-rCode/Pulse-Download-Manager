@@ -154,6 +154,8 @@ const api: PulseAPI = {
   shareChooseFiles: () => ipcRenderer.invoke(IP.shareChooseFiles) as Promise<SharePickedFile[]>,
   shareSend: (deviceId: string, paths: string[]) =>
     ipcRenderer.invoke(IP.shareSend, deviceId, paths) as Promise<void>,
+  shareSendSync: (deviceId: string, taskId: string) =>
+    ipcRenderer.invoke(IP.shareSendSync, deviceId, taskId) as Promise<void>,
   shareCancel: (transferId: string) => ipcRenderer.invoke(IP.shareCancel, transferId) as Promise<void>,
   shareSetAlias: (alias: string) => ipcRenderer.invoke(IP.shareSetAlias, alias) as Promise<void>,
   shareOpen: (path: string) => ipcRenderer.invoke(IP.shareOpen, path) as Promise<void>,

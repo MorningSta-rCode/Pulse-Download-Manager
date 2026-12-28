@@ -128,6 +128,8 @@ interface AppContextValue {
   newLinkId: string | null
   openNewLink: (id: string) => void
   closeNewLink: () => void
+  pendingSyncTaskId: string | null
+  setPendingSyncTaskId: (id: string | null) => void
 }
 
 const fallbackSettings: Settings = {
@@ -208,6 +210,7 @@ export function AppProvider({ children }: { children: ReactNode }): React.JSX.El
   const [updatePath, setUpdatePath] = useState<string | null>(null)
   const [updateOpen, setUpdateOpen] = useState(false)
   const [newLinkId, setNewLinkId] = useState<string | null>(null)
+  const [pendingSyncTaskId, setPendingSyncTaskId] = useState<string | null>(null)
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
   const langRef = useRef<Lang>(settings.language)
   langRef.current = settings.language
@@ -556,7 +559,9 @@ export function AppProvider({ children }: { children: ReactNode }): React.JSX.El
     revealUpdate,
     newLinkId,
     openNewLink,
-    closeNewLink
+    closeNewLink,
+    pendingSyncTaskId,
+    setPendingSyncTaskId
   }
 
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>

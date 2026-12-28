@@ -16,6 +16,7 @@ import type {
   ShareState,
   ShareTransfer
 } from '@shared/types'
+import { isPulseSyncFileName } from '@shared/pulseSync'
 
 /**
  * Pulse Share: LocalSend protocol v2 (https://github.com/localsend/protocol)
@@ -47,6 +48,8 @@ export interface PulseShareOptions {
   notify: (level: NotifyLevel, message: string) => void
   /** Bring the main window forward when a transfer needs an answer. */
   bringToFront: () => void
+  /** Import an accepted Pulse Sync bundle instead of saving it as a file. */
+  onPulseSyncBundle?: (path: string, peerAlias: string) => Promise<void>
 }
 
 interface Session {
@@ -869,25 +872,34 @@ export class PulseShare {
           await fs.unlink(stagedPath).catch(() => undefined)
           return
         }
-        const downloadsDir = this.opts.downloadsDir()
-        await fs.mkdir(downloadsDir, { recursive: true })
-        const finalPath = await uniquePath(downloadsDir, sanitizeFileName(meta.fileName))
-        try {
-          await fs.rename(stagedPath, finalPath)
-        } catch {
-          await fs.copyFile(stagedPath, finalPath)
+        let finalPath: string | undefined
+        if (isPulseSyncFileName(meta.fileName) && this.opts.onPulseSyncBundle) {
+          // Pulse Sync bundles become resumable download tasks, not files in
+          // PulseShared. Import validates the manifest, range hashes and the
+          // origin file before any task is created.
+          await this.opts.onPulseSyncBundle(stagedPath, session.peerAlias)
           await fs.unlink(stagedPath).catch(() => undefined)
-        }
-        if (meta.modified) {
-          const when = new Date(meta.modified)
-          if (!Number.isNaN(when.getTime())) {
-            await fs.utimes(finalPath, when, when).catch(() => undefined)
+        } else {
+          const downloadsDir = this.opts.downloadsDir()
+          await fs.mkdir(downloadsDir, { recursive: true })
+          finalPath = await uniquePath(downloadsDir, sanitizeFileName(meta.fileName))
+          try {
+            await fs.rename(stagedPath, finalPath)
+          } catch {
+            await fs.copyFile(stagedPath, finalPath)
+            await fs.unlink(stagedPath).catch(() => undefined)
+          }
+          if (meta.modified) {
+            const when = new Date(meta.modified)
+            if (!Number.isNaN(when.getTime())) {
+              await fs.utimes(finalPath, when, when).catch(() => undefined)
+            }
           }
         }
         session.completed.add(fileId)
         session.received++
         session.doneBytes += received
-        session.firstPath ||= finalPath
+        if (finalPath) session.firstPath ||= finalPath
         if (transfer) {
           transfer.doneBytes = Math.min(transfer.totalSize, session.doneBytes)
           transfer.localPath = session.firstPath
@@ -897,10 +909,12 @@ export class PulseShare {
             void fs.rm(session.dir, { recursive: true, force: true }).catch(() => undefined)
             transfer.doneBytes = transfer.totalSize
             this.finishTransfer(transfer, 'completed')
-            this.opts.notify(
-              'success',
-              filesSummary(transfer.fileNames) + ` received from ${transfer.peerAlias}`
-            )
+            if (!transfer.fileNames.every((name) => isPulseSyncFileName(name))) {
+              this.opts.notify(
+                'success',
+                filesSummary(transfer.fileNames) + ` received from ${transfer.peerAlias}`
+              )
+            }
           }
         }
       })
@@ -921,7 +935,11 @@ export class PulseShare {
 
   // ------------------------------------------------------------ sending
 
-  async sendFiles(deviceId: string, paths: string[]): Promise<void> {
+  async sendFiles(
+    deviceId: string,
+    paths: string[],
+    opts?: { cleanupPaths?: string[] }
+  ): Promise<void> {
     const device = this.devices.get(deviceId)
     if (!device) throw new Error('Device is no longer nearby. Refresh and try again.')
     const valid: string[] = []
@@ -1023,6 +1041,9 @@ export class PulseShare {
     } finally {
       this.sendHandles.delete(id)
       this.emit(true)
+      for (const cleanupPath of opts?.cleanupPaths || []) {
+        await fs.rm(cleanupPath, { recursive: true, force: true }).catch(() => undefined)
+      }
     }
   }
 

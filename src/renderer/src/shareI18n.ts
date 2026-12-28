@@ -50,6 +50,15 @@ export interface ShareCopy {
   reject: string
   totalSize: string
   sendTo: string
+  syncTitle: string
+  syncSubtitle: string
+  syncChooseDownload: string
+  syncNoDownloads: string
+  syncSelected: string
+  syncSendHint: string
+  syncContinue: string
+  syncIncoming: string
+  syncPrivacy: string
 }
 
 const en: ShareCopy = {
@@ -96,7 +105,16 @@ const en: ShareCopy = {
   accept: 'Accept',
   reject: 'Reject',
   totalSize: 'Total size',
-  sendTo: 'Send to {name}'
+  sendTo: 'Send to {name}',
+  syncTitle: 'Pulse Sync',
+  syncSubtitle: 'Continue an unfinished direct download on another Pulse device. Only the bytes already downloaded move over your local network; the other device fetches the rest.',
+  syncChooseDownload: 'Choose a download to continue elsewhere',
+  syncNoDownloads: 'No unfinished direct downloads are available.',
+  syncSelected: 'Will continue on the device you tap',
+  syncSendHint: 'Tap a nearby device to send this download there. It stays paused here.',
+  syncContinue: 'Continue on another device',
+  syncIncoming: 'This is an unfinished download. Accepting adds it to Downloads and resumes only the missing parts.',
+  syncPrivacy: 'The download link moves with the partial data. Cookies and request headers are never sent.'
 }
 
 const fa: ShareCopy = {
@@ -143,7 +161,16 @@ const fa: ShareCopy = {
   accept: 'پذیرفتن',
   reject: 'ردکردن',
   totalSize: 'حجم کل',
-  sendTo: 'ارسال به {name}'
+  sendTo: 'ارسال به {name}',
+  syncTitle: 'همگام‌سازی پالس',
+  syncSubtitle: 'یک دانلود مستقیم نیمه‌کاره را روی دستگاه پالس دیگری ادامه بده. فقط بایت‌های دانلودشده روی شبکهٔ محلی منتقل می‌شوند و دستگاه دیگر بقیه را می‌گیرد.',
+  syncChooseDownload: 'دانلودی را برای ادامه روی دستگاه دیگر انتخاب کن',
+  syncNoDownloads: 'دانلود مستقیم نیمه‌کاره‌ای در دسترس نیست.',
+  syncSelected: 'روی دستگاهی که انتخاب کنی ادامه پیدا می‌کند',
+  syncSendHint: 'برای ارسال این دانلود، روی یک دستگاه نزدیک بزن. دانلود اینجا متوقف می‌ماند.',
+  syncContinue: 'ادامه روی دستگاه دیگر',
+  syncIncoming: 'این یک دانلود نیمه‌کاره است. با پذیرفتن، به دانلودها اضافه می‌شود و فقط قسمت‌های باقی‌مانده را می‌گیرد.',
+  syncPrivacy: 'لینک دانلود همراه دادهٔ نیمه‌کاره منتقل می‌شود. کوکی‌ها و هدرهای درخواست هرگز ارسال نمی‌شوند.'
 }
 
 const ja: ShareCopy = {
@@ -190,7 +217,16 @@ const ja: ShareCopy = {
   accept: '承諾',
   reject: '拒否',
   totalSize: '合計サイズ',
-  sendTo: '{name} に送信'
+  sendTo: '{name} に送信',
+  syncTitle: 'Pulse Sync',
+  syncSubtitle: '未完了の直接ダウンロードを別の Pulse デバイスで続けます。ダウンロード済みのバイトだけがローカルネットワークを移動し、残りは相手のデバイスが取得します。',
+  syncChooseDownload: '別のデバイスで続けるダウンロードを選択',
+  syncNoDownloads: '利用できる未完了の直接ダウンロードはありません。',
+  syncSelected: 'タップしたデバイスで続きます',
+  syncSendHint: '近くのデバイスをタップしてこのダウンロードを送ります。こちらでは一時停止したままです。',
+  syncContinue: '別のデバイスで続ける',
+  syncIncoming: 'これは未完了のダウンロードです。承諾するとダウンロードに追加され、不足分だけが再開されます。',
+  syncPrivacy: 'ダウンロードリンクは部分データと一緒に移動します。Cookie とリクエストヘッダーは送信されません。'
 }
 
 const ru: ShareCopy = {
@@ -237,7 +273,16 @@ const ru: ShareCopy = {
   accept: 'Принять',
   reject: 'Отклонить',
   totalSize: 'Общий размер',
-  sendTo: 'Отправить {name}'
+  sendTo: 'Отправить {name}',
+  syncTitle: 'Pulse Sync',
+  syncSubtitle: 'Продолжите незавершённую прямую загрузку на другом устройстве Pulse. По локальной сети передаются только уже загруженные байты, остальное получит другое устройство.',
+  syncChooseDownload: 'Выберите загрузку, чтобы продолжить её в другом месте',
+  syncNoDownloads: 'Незавершённых прямых загрузок нет.',
+  syncSelected: 'Продолжится на выбранном устройстве',
+  syncSendHint: 'Нажмите на ближайшее устройство, чтобы отправить туда эту загрузку. Здесь она останется на паузе.',
+  syncContinue: 'Продолжить на другом устройстве',
+  syncIncoming: 'Это незавершённая загрузка. После принятия она добавится в загрузки и продолжит только недостающие части.',
+  syncPrivacy: 'Ссылка на загрузку передаётся вместе с частичными данными. Cookie и заголовки запросов никогда не отправляются.'
 }
 
 export const shareCopy: Record<Lang, ShareCopy> = { en, fa, ja, ru }

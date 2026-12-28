@@ -481,6 +481,10 @@ export interface DownloadTask {
   error?: string
   /** The server rejected the URL (usually a signed link that expired). */
   linkExpired?: boolean
+  /** Pulse Sync import kept its partial data but needs a fresh link before resuming. */
+  syncNeedsFreshLink?: boolean
+  /** Imported via Pulse Sync; revalidate the origin before first resume. */
+  syncImported?: boolean
   /** Set for transfers that were active when the app closed cleanly. */
   resumeOnStart?: boolean
   /** Automatic network retries used so far for the current failure. */
@@ -1033,6 +1037,7 @@ export interface PulseAPI {
   shareRespond(promptId: string, accept: boolean): Promise<boolean>
   shareChooseFiles(): Promise<SharePickedFile[]>
   shareSend(deviceId: string, paths: string[]): Promise<void>
+  shareSendSync(deviceId: string, taskId: string): Promise<void>
   shareCancel(transferId: string): Promise<void>
   shareSetAlias(alias: string): Promise<void>
   shareOpen(path: string): Promise<void>

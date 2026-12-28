@@ -16,6 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.coroutineScope
@@ -25,6 +26,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.BufferedOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
@@ -73,6 +75,7 @@ object DownloadEngine {
     private val customFetches = ConcurrentHashMap<String, suspend ((done: Int, total: Int) -> Unit) -> File>()
     private val customFolders = ConcurrentHashMap<String, String>()
     private val removing = ConcurrentHashMap.newKeySet<String>()
+    private val exportingIds = ConcurrentHashMap.newKeySet<String>()
     private val segmentProgress = ConcurrentHashMap<String, Long>()
 
     private class SpeedMeter {
@@ -167,6 +170,9 @@ object DownloadEngine {
                     t.copy(
                         fileName = finalName,
                         size = probe.size,
+                        etag = probe.etag,
+                        lastModified = probe.lastModified,
+                        resumable = probe.acceptRanges,
                         segments = segments,
                         status = TaskStatus.DOWNLOADING,
                         error = null
@@ -237,6 +243,7 @@ object DownloadEngine {
     fun resume(id: String) {
         val task = find(id) ?: return
         if (task.status == TaskStatus.COMPLETED) return
+        if (exportingIds.contains(id)) return
         if (task.kind.startsWith("ftp")) {
             FtpEngine.resume(id)
             return
@@ -272,6 +279,9 @@ object DownloadEngine {
                         t.copy(
                             fileName = t.fileName.ifBlank { probe.fileName },
                             size = probe.size,
+                            etag = probe.etag,
+                            lastModified = probe.lastModified,
+                            resumable = probe.acceptRanges,
                             segments = segments,
                             error = null
                         )
@@ -288,6 +298,54 @@ object DownloadEngine {
                     }
                 }
             }
+        } else if (task.segments.sumOf { it.downloaded } > 0 && (!task.etag.isNullOrBlank() || !task.lastModified.isNullOrBlank())) {
+            // Never splice a changed origin file onto existing partial data.
+            // Tasks created before validator capture have neither field and
+            // keep the previous resume behaviour.
+            updateTask(id) { it.copy(status = TaskStatus.PREPARING, error = null, speed = 0L) }
+            persist()
+            scope.launch {
+                try {
+                    val probe = probe(task.url)
+                    val changed = (probe.size > 0 && task.size > 0 && probe.size != task.size) ||
+                        (task.segments.size > 1 && !probe.acceptRanges) ||
+                        !PulseSyncBundle.validatorsMatch(
+                            task.etag,
+                            task.lastModified,
+                            probe.etag,
+                            probe.lastModified
+                        )
+                    if (changed) {
+                        updateTask(id) {
+                            it.copy(
+                                status = TaskStatus.ERROR,
+                                speed = 0L,
+                                error = "The file changed on the server, so Pulse kept the partial download instead of mixing two versions."
+                            )
+                        }
+                        persist()
+                        refreshService()
+                        return@launch
+                    }
+                    val fresh = find(id) ?: return@launch
+                    fresh.segments.forEachIndexed { index, seg ->
+                        segmentProgress[key(id, index)] = seg.downloaded
+                    }
+                    updateTask(id) { it.copy(status = TaskStatus.QUEUED, error = null) }
+                    startInternal(id)
+                    refreshService()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (!removing.contains(id)) {
+                        updateTask(id) {
+                            it.copy(status = TaskStatus.ERROR, speed = 0L, error = shortError(e))
+                        }
+                        persist()
+                        refreshService()
+                    }
+                }
+            }
         } else {
             task.segments.forEachIndexed { index, seg ->
                 segmentProgress[key(id, index)] = seg.downloaded
@@ -295,6 +353,196 @@ object DownloadEngine {
             startInternal(id)
         }
         refreshService()
+    }
+
+    fun canPulseSync(task: TaskItem): Boolean =
+        task.kind == "http" &&
+            task.status != TaskStatus.COMPLETED &&
+            task.status != TaskStatus.PREPARING &&
+            task.size > 0 &&
+            task.segments.isNotEmpty() &&
+            task.segments.all { it.end >= it.start } &&
+            (task.resumable || task.segments.size > 1 || task.downloaded == 0L)
+
+    /**
+     * Pause an unfinished direct download and snapshot its segment parts into
+     * a Pulse Sync bundle. The source task stays paused on this phone; the
+     * bundle contains the link and downloaded ranges, never cookies/headers.
+     */
+    suspend fun preparePulseSyncBundle(id: String): File = withContext(Dispatchers.IO) {
+        val initial = find(id) ?: throw IOException("Download not found")
+        if (!canPulseSync(initial)) {
+            throw IOException("Only unfinished direct downloads with a known size can continue on another device")
+        }
+        PulseSyncBundle.validateUrl(initial.url)
+        if (!exportingIds.add(id)) throw IOException("This download is already being prepared for Pulse Sync")
+        try {
+            removeFromStartQueue(id)
+            jobs[id]?.cancelAndJoin()
+            syncProgress(id, updateSpeed = false)
+            updateTask(id) { it.copy(status = TaskStatus.PAUSED, speed = 0L, error = null) }
+            persist()
+            refreshService()
+            drainStartQueue()
+
+            val task = find(id) ?: throw IOException("Download not found")
+            val segments = task.segments
+            var cursor = 0L
+            for (segment in segments) {
+                if (segment.start != cursor || segment.end < segment.start) {
+                    throw IOException("This download's saved ranges are incomplete, so it cannot move safely")
+                }
+                cursor = segment.end + 1
+            }
+            if (cursor != task.size) {
+                throw IOException("This download's saved ranges do not cover the whole file")
+            }
+
+            val ranges = mutableListOf<PulseSyncRange>()
+            val sources = mutableListOf<PulseSyncBundle.RangeSource>()
+            segments.forEachIndexed { index, segment ->
+                val part = partFile(task, index)
+                val available = if (part.isFile) part.length() else 0L
+                val downloaded = minOf(segment.downloaded, segment.length, available)
+                    .coerceAtLeast(0L)
+                if (downloaded > 0) {
+                    ranges.add(
+                        PulseSyncRange(
+                            start = segment.start,
+                            end = segment.start + downloaded,
+                            sha256 = PulseSyncBundle.hashFileSlice(part, 0L, downloaded)
+                        )
+                    )
+                    sources.add(PulseSyncBundle.RangeSource(part, 0L, downloaded))
+                }
+            }
+            val downloadedBytes = ranges.sumOf { it.length }
+            val outDir = File(appContext.filesDir, "PulseSyncOut/${UUID.randomUUID()}")
+            outDir.mkdirs()
+            if (outDir.usableSpace in 1 until downloadedBytes + 1024 * 1024) {
+                outDir.deleteRecursively()
+                throw IOException("Not enough free space to prepare this download for Pulse Sync")
+            }
+            val manifest = PulseSyncManifest(
+                createdAt = System.currentTimeMillis(),
+                sourcePlatform = "android",
+                url = task.url,
+                fileName = sanitizeFileName(task.fileName).ifBlank { "download" },
+                totalSize = task.size,
+                etag = task.etag,
+                lastModified = task.lastModified,
+                ranges = ranges
+            )
+            val bundle = File(outDir, PulseSyncBundle.bundleFileName(manifest.fileName))
+            PulseSyncBundle.writeBundle(bundle, manifest, sources)
+            bundle
+        } finally {
+            exportingIds.remove(id)
+        }
+    }
+
+    /**
+     * Import a Pulse Sync bundle accepted through Pulse Share. Validates the
+     * manifest, every range checksum and the origin file, rebuilds segment
+     * part files, then resumes only the missing ranges.
+     */
+    fun importPulseSyncBundle(bundle: File): TaskItem {
+        val read = PulseSyncBundle.readBundle(bundle)
+        val manifest = read.manifest
+        var probe: Probe? = null
+        if (manifest.downloadedBytes < manifest.totalSize) {
+            probe = try {
+                probe(manifest.url)
+            } catch (e: Exception) {
+                throw IOException(
+                    "The download link could not be reached (${shortError(e)}). " +
+                        "The partial download stayed on the sending device."
+                )
+            }
+            if (probe.size > 0 && probe.size != manifest.totalSize) {
+                throw IOException(
+                    "The file on the server changed size, so Pulse did not mix two versions. " +
+                        "The partial download stayed on the sending device."
+                )
+            }
+            if (manifest.downloadedBytes > 0 && !probe.acceptRanges) {
+                throw IOException(
+                    "This link does not support resume (Range requests), so the partial " +
+                        "download cannot continue here."
+                )
+            }
+            if (!PulseSyncBundle.validatorsMatch(
+                    manifest.etag,
+                    manifest.lastModified,
+                    probe.etag,
+                    probe.lastModified
+                )
+            ) {
+                throw IOException(
+                    "The file on the server changed, so Pulse did not mix two versions. " +
+                        "The partial download stayed on the sending device."
+                )
+            }
+        }
+
+        val connections = Prefs.connections(appContext).coerceIn(1, 16)
+        val planned = PulseSyncBundle.planSegments(manifest, connections)
+        val taskId = UUID.randomUUID().toString()
+        val segments = planned.map { Segment(it.start, it.end, it.downloaded) }
+        val task = TaskItem(
+            id = taskId,
+            url = manifest.url,
+            kind = "http",
+            fileName = sanitizeFileName(manifest.fileName).ifBlank { "download" },
+            size = manifest.totalSize,
+            downloaded = manifest.downloadedBytes,
+            status = TaskStatus.QUEUED,
+            connections = planned.count { it.downloaded < it.end - it.start + 1 }
+                .coerceIn(1, 16),
+            etag = probe?.etag ?: manifest.etag,
+            lastModified = probe?.lastModified ?: manifest.lastModified,
+            resumable = probe?.acceptRanges ?: true,
+            segments = segments
+        )
+        dir.mkdirs()
+        if (dir.usableSpace in 1 until manifest.totalSize - manifest.downloadedBytes) {
+            throw IOException("Not enough free space to continue this download here")
+        }
+        val writers = mutableMapOf<Int, BufferedOutputStream>()
+        try {
+            planned.forEachIndexed { index, segment ->
+                val part = partFile(task, index)
+                part.delete()
+                if (segment.downloaded > 0) {
+                    writers[index] = BufferedOutputStream(part.outputStream())
+                } else {
+                    part.createNewFile()
+                }
+            }
+            PulseSyncBundle.extractRanges(bundle, read) { range, bytes, count ->
+                val index = planned.indexOfFirst {
+                    range.start >= it.start && range.start <= it.end && it.downloaded > 0
+                }
+                if (index < 0) throw IOException("Invalid Pulse Sync bundle: range has no segment")
+                writers[index]?.write(bytes, 0, count)
+                    ?: throw IOException("Invalid Pulse Sync bundle: range has no output")
+            }
+            writers.values.forEach { it.flush() }
+        } catch (e: Exception) {
+            writers.values.forEach { runCatching { it.close() } }
+            planned.indices.forEach { partFile(task, it).delete() }
+            throw e
+        } finally {
+            writers.values.forEach { runCatching { it.close() } }
+        }
+
+        registerTask(task)
+        segments.forEachIndexed { index, segment ->
+            segmentProgress[key(taskId, index)] = segment.downloaded
+        }
+        startInternal(taskId)
+        refreshService()
+        return find(taskId) ?: task
     }
 
     fun remove(id: String) {
@@ -918,7 +1166,13 @@ object DownloadEngine {
         }
     }
 
-    private data class Probe(val size: Long, val fileName: String, val acceptRanges: Boolean)
+    private data class Probe(
+        val size: Long,
+        val fileName: String,
+        val acceptRanges: Boolean,
+        val etag: String? = null,
+        val lastModified: String? = null
+    )
 
     private fun probe(url: String): Probe = withContextBlocking {
         val request = Request.Builder()
@@ -950,7 +1204,13 @@ object DownloadEngine {
                 val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(contentType)
                 if (!ext.isNullOrBlank()) name = "$name.$ext"
             }
-            Probe(size = size, fileName = name, acceptRanges = acceptRanges)
+            Probe(
+                size = size,
+                fileName = name,
+                acceptRanges = acceptRanges,
+                etag = resp.header("ETag")?.takeIf { it.isNotBlank() },
+                lastModified = resp.header("Last-Modified")?.takeIf { it.isNotBlank() }
+            )
         }
     }
 

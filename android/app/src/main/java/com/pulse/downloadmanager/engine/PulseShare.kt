@@ -875,11 +875,20 @@ object PulseShare {
             return
         }
 
-        val published = try {
-            Storage.publishFile(ctx, staged, meta.fileName, "Shared")
+        val published: String? = try {
+            if (PulseSyncBundle.isBundleFileName(meta.fileName)) {
+                // Pulse Sync bundles become resumable download tasks, not
+                // files in Downloads/Pulse/Shared. Import validates the
+                // manifest, range checksums and the origin file first.
+                DownloadEngine.importPulseSyncBundle(staged)
+                null
+            } else {
+                Storage.publishFile(ctx, staged, meta.fileName, "Shared")
+            }
         } catch (e: Exception) {
+            runCatching { staged.delete() }
             if (transfer != null) finishTransfer(transfer, "failed", e.message)
-            writeEmpty(out, 500)
+            writeEmpty(out, if (PulseSyncBundle.isBundleFileName(meta.fileName)) 422 else 500)
             return
         }
         runCatching { staged.delete() }
