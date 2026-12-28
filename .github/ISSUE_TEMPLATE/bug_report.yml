@@ -55,10 +55,13 @@ body:
     validations:
       required: true
   - type: textarea
+    id: logs
+    attributes:
       label: Screenshots or logs
       description: Attach screenshots or paste relevant logs. Remove tokens and private URLs first.
   - type: checkboxes
     id: checks
+    
     attributes:
       label: Before submitting
       options:
