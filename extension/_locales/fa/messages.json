@@ -232,5 +232,32 @@
   },
   "statusQueued": {
     "message": "?? ??"
+  },
+  "firefoxInfoTitle": {
+    "message": "محیط فایرفاکس"
+  },
+  "firefoxBrowser": {
+    "message": "مرورگر"
+  },
+  "firefoxAddonId": {
+    "message": "شناسه افزونه"
+  },
+  "firefoxBuildId": {
+    "message": "شماره بیلد"
+  },
+  "copyDebugging": {
+    "message": "کپی about:debugging"
+  },
+  "copyAddons": {
+    "message": "کپی about:addons"
+  },
+  "copiedUrl": {
+    "message": "کپی شد: $1"
+  },
+  "firefoxTipsTemp": {
+    "message": "افزونه‌های موقت با بستن فایرفاکس حذف می‌شوند. برای دسترسی سریع، آدرس صفحات داخلی را کپی کنید."
+  },
+  "firefoxTipsContainers": {
+    "message": "نکته: اگر دانلودی داخل Container نیاز به ورود دارد، مطمئن شوید دسترسی کوکی فعال است."
   }
 }

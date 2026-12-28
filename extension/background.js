@@ -753,11 +753,14 @@ chrome.commands.onCommand.addListener((command) => {
   if (command === 'send-page') void sendCurrentPage()
 })
 
-// Manifest capture runs at the service-worker top level so Chrome can wake the
-// worker for a stream even when the popup has never been opened.
+const STREAM_REQUEST_TYPES = ['xmlhttprequest', 'media', 'other']
+
+// Manifest capture runs at the event-page/service-worker top level so streams
+// are captured even when the popup has never been opened. Narrowing resource
+// types avoids waking the listener for images, stylesheets, scripts, and fonts.
 chrome.webRequest.onBeforeRequest.addListener(
   (details) => rememberMedia(details.tabId, details.url, ''),
-  { urls: ['<all_urls>'] }
+  { urls: ['<all_urls>'], types: STREAM_REQUEST_TYPES }
 )
 
 chrome.webRequest.onHeadersReceived.addListener(
@@ -769,7 +772,7 @@ chrome.webRequest.onHeadersReceived.addListener(
     const value = contentType && contentType.value ? contentType.value.split(';')[0].trim() : ''
     if (value) rememberMedia(details.tabId, details.url, value)
   },
-  { urls: ['<all_urls>'] },
+  { urls: ['<all_urls>'], types: STREAM_REQUEST_TYPES },
   ['responseHeaders']
 )
 
@@ -789,7 +792,7 @@ chrome.downloads.onCreated.addListener((item) => {
   void (async () => {
     if (!shouldTakeOver(item, chrome.runtime.id, TAKEOVER_MAX_AGE_MS)) return
     if (!settings.takeover) return
-    if (!validUrl(item.url)) return
+    if (!item.url || !validUrl(item.url)) return
     if (isExcluded(item.url, settings.excluded)) return
     const skippedAt = skipOnce.get(item.url)
     if (skippedAt && Date.now() - skippedAt < 10000) {
@@ -810,7 +813,7 @@ chrome.downloads.onCreated.addListener((item) => {
       /* ignore */
     }
 
-    const youtubeTask = isYoutubeUrl(item.url)
+    const youtubeTask = isYouTubeUrl(item.url)
     const result = await addDownload({
       url: item.url,
       fileName,
@@ -905,6 +908,38 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
   if (message.type === 'pulse:show') {
     void request({ type: 'show' }).then(sendResponse)
+    return true
+  }
+
+  if (message.type === 'pulse:get-browser-info') {
+    void (async () => {
+      if (BROWSER_NAME === 'firefox' && typeof browser.runtime.getBrowserInfo === 'function') {
+        try {
+          const info = await browser.runtime.getBrowserInfo()
+          sendResponse({
+            ok: true,
+            isFirefox: true,
+            name: String(info.name || 'Firefox'),
+            vendor: String(info.vendor || 'Mozilla'),
+            version: String(info.version || ''),
+            buildID: String(info.buildID || ''),
+            addonId: chrome.runtime.id
+          })
+          return
+        } catch {
+          /* fall through to generic info */
+        }
+      }
+      sendResponse({
+        ok: true,
+        isFirefox: BROWSER_NAME === 'firefox',
+        name: BROWSER_NAME === 'firefox' ? 'Firefox' : 'Chrome',
+        vendor: '',
+        version: '',
+        buildID: '',
+        addonId: chrome.runtime.id
+      })
+    })()
     return true
   }
 

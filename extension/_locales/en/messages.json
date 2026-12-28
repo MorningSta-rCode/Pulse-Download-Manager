@@ -232,5 +232,32 @@
   },
   "statusQueued": {
     "message": "Queued"
+  },
+  "firefoxInfoTitle": {
+    "message": "Firefox environment"
+  },
+  "firefoxBrowser": {
+    "message": "Browser"
+  },
+  "firefoxAddonId": {
+    "message": "Add-on ID"
+  },
+  "firefoxBuildId": {
+    "message": "Build ID"
+  },
+  "copyDebugging": {
+    "message": "Copy about:debugging"
+  },
+  "copyAddons": {
+    "message": "Copy about:addons"
+  },
+  "copiedUrl": {
+    "message": "Copied: $1"
+  },
+  "firefoxTipsTemp": {
+    "message": "Temporary add-ons unload when Firefox restarts. Use the buttons below to copy internal Firefox pages."
+  },
+  "firefoxTipsContainers": {
+    "message": "Tip: If a download requires login in a Firefox Container, make sure cookie permissions remain granted."
   }
 }

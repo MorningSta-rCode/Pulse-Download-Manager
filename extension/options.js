@@ -21,6 +21,12 @@ const els = {
   save: document.getElementById('save'),
   installText: document.getElementById('install-text'),
   copyExtensions: document.getElementById('copy-extensions'),
+  firefoxPanel: document.getElementById('firefox-panel'),
+  ffBrowser: document.getElementById('ff-browser'),
+  ffAddonId: document.getElementById('ff-addon-id'),
+  ffBuildId: document.getElementById('ff-build-id'),
+  copyDebugging: document.getElementById('copy-debugging'),
+  copyAddons: document.getElementById('copy-addons'),
   extVersion: document.getElementById('ext-version'),
   toast: document.getElementById('toast')
 }
@@ -112,16 +118,37 @@ async function openPulse() {
   if (!result || !result.ok) showToast((result && result.error) || t('errOffline'), 'error')
 }
 
+async function copyInternalUrl(url) {
+  try {
+    await navigator.clipboard.writeText(url)
+    showToast(t('copiedUrl', [url]), 'ok')
+  } catch {
+    showToast(url, 'ok')
+  }
+}
+
+async function loadFirefoxInfo() {
+  if (!isFirefox || !els.firefoxPanel) return
+  els.firefoxPanel.classList.remove('hidden')
+  const info = await send({ type: 'pulse:get-browser-info' })
+  if (!info || !info.ok) return
+  const label = [info.name, info.version].filter(Boolean).join(' ')
+  els.ffBrowser.textContent = label || 'Firefox'
+  els.ffAddonId.textContent = info.addonId || 'pulse@pulse-download-manager'
+  els.ffAddonId.title = info.addonId || ''
+  els.ffBuildId.textContent = info.buildID || '-'
+}
+
 async function openExtensions() {
+  if (isFirefox) {
+    // Firefox blocks extensions from opening about:debugging directly.
+    await copyInternalUrl(debuggingUrl)
+    return
+  }
   try {
     await chrome.tabs.create({ url: debuggingUrl })
   } catch {
-    try {
-      await navigator.clipboard.writeText(debuggingUrl)
-      showToast(t('copiedExtensions'), 'ok')
-    } catch {
-      showToast(debuggingUrl, 'ok')
-    }
+    await copyInternalUrl(debuggingUrl)
   }
 }
 
@@ -129,6 +156,12 @@ els.save.addEventListener('click', () => void save())
 els.test.addEventListener('click', () => void testConnection())
 els.openPulse.addEventListener('click', () => void openPulse())
 els.copyExtensions.addEventListener('click', () => void openExtensions())
+if (els.copyDebugging) {
+  els.copyDebugging.addEventListener('click', () => void copyInternalUrl('about:debugging#/runtime/this-firefox'))
+}
+if (els.copyAddons) {
+  els.copyAddons.addEventListener('click', () => void copyInternalUrl('about:addons'))
+}
 els.takeover.addEventListener('change', () => void save())
 els.notifications.addEventListener('change', () => void save())
 
@@ -136,7 +169,8 @@ applyDirection()
 applyI18n()
 if (isFirefox) {
   els.installText.textContent = t('installTextFirefox')
-  els.copyExtensions.textContent = t('openDebugging')
+  els.copyExtensions.textContent = t('copyDebugging')
+  void loadFirefoxInfo()
 }
 els.extVersion.textContent = 'v' + chrome.runtime.getManifest().version
 void load()
@@ -147,6 +181,7 @@ pollTimer = setInterval(() => {
   })
 }, 3000)
 
-window.addEventListener('unload', () => {
+window.addEventListener('pagehide', () => {
   if (pollTimer) clearInterval(pollTimer)
+  if (toastTimer) clearTimeout(toastTimer)
 })
