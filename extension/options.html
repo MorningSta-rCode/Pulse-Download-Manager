@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Pulse — Extension Settings</title>
+    <title>Pulse - Extension Settings</title>
     <link rel="stylesheet" href="popup.css" />
     <link rel="stylesheet" href="options.css" />
   </head>
@@ -317,6 +317,33 @@
         <div class="panel-actions">
           <button id="copy-extensions" class="btn ghost" type="button" data-i18n="openExtensions">
             Open chrome://extensions
+          </button>
+        </div>
+      </section>
+
+      <section id="firefox-panel" class="panel hidden">
+        <div class="panel-head">
+          <div>
+            <h2 data-i18n="firefoxInfoTitle">Firefox environment</h2>
+            <p class="panel-desc" data-i18n="firefoxTipsTemp">
+              Temporary add-ons unload when Firefox restarts. Use the buttons below to copy internal Firefox pages.
+            </p>
+          </div>
+        </div>
+        <div class="kv">
+          <div><span data-i18n="firefoxBrowser">Browser</span><strong id="ff-browser">-</strong></div>
+          <div><span data-i18n="firefoxAddonId">Add-on ID</span><strong id="ff-addon-id">-</strong></div>
+          <div><span data-i18n="firefoxBuildId">Build ID</span><strong id="ff-build-id">-</strong></div>
+        </div>
+        <p class="panel-desc firefox-tip" data-i18n="firefoxTipsContainers">
+          Tip: If a download requires login in a Firefox Container, make sure cookie permissions remain granted.
+        </p>
+        <div class="panel-actions">
+          <button id="copy-debugging" class="btn ghost" type="button" data-i18n="copyDebugging">
+            Copy about:debugging
+          </button>
+          <button id="copy-addons" class="btn ghost" type="button" data-i18n="copyAddons">
+            Copy about:addons
           </button>
         </div>
       </section>

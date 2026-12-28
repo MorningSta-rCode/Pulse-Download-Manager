@@ -450,6 +450,10 @@ body {
   font-size: 10px;
 }
 
+.firefox-tip {
+  margin-top: 10px;
+}
+
 .version-chip {
   padding: 4px 9px;
   border: 1px solid var(--line);

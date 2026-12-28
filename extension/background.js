@@ -810,9 +810,9 @@ chrome.commands.onCommand.addListener((command) => {
   if (command === 'send-page') void sendCurrentPage()
 })
 
-// Manifest capture runs at the service-worker top level so Chrome can wake the
-// worker for a stream even when the popup has never been opened. Narrowing
-// resource types avoids waking the handler for images, scripts, CSS, and fonts.
+// Manifest capture runs at the event-page/service-worker top level so streams
+// are captured even when the popup has never been opened. Narrowing resource
+// types avoids waking the listener for images, stylesheets, scripts, and fonts.
 chrome.webRequest.onBeforeRequest.addListener(
   (details) => rememberMedia(details.tabId, details.url, ''),
   { urls: ['<all_urls>'], types: STREAM_REQUEST_TYPES }
@@ -848,7 +848,7 @@ chrome.downloads.onCreated.addListener((item) => {
   void (async () => {
     if (!shouldTakeOver(item, chrome.runtime.id, TAKEOVER_MAX_AGE_MS)) return
     if (!settings.takeover) return
-    if (!validUrl(item.url)) return
+    if (!item.url || !validUrl(item.url)) return
 
     const fileName = item.filename ? item.filename.split(/[\\/]/).pop() : ''
     if (shouldIgnoreByRules(item.url, fileName, item.totalBytes || item.fileSize || 0, settings)) {
@@ -985,6 +985,38 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
   if (message.type === 'pulse:show') {
     void request({ type: 'show' }).then(sendResponse)
+    return true
+  }
+
+  if (message.type === 'pulse:get-browser-info') {
+    void (async () => {
+      if (BROWSER_NAME === 'firefox' && typeof browser.runtime.getBrowserInfo === 'function') {
+        try {
+          const info = await browser.runtime.getBrowserInfo()
+          sendResponse({
+            ok: true,
+            isFirefox: true,
+            name: String(info.name || 'Firefox'),
+            vendor: String(info.vendor || 'Mozilla'),
+            version: String(info.version || ''),
+            buildID: String(info.buildID || ''),
+            addonId: chrome.runtime.id
+          })
+          return
+        } catch {
+          /* fall through to generic info */
+        }
+      }
+      sendResponse({
+        ok: true,
+        isFirefox: BROWSER_NAME === 'firefox',
+        name: BROWSER_NAME === 'firefox' ? 'Firefox' : 'Chrome',
+        vendor: '',
+        version: '',
+        buildID: '',
+        addonId: chrome.runtime.id
+      })
+    })()
     return true
   }
 

@@ -29,7 +29,7 @@ let currentTab = null
 let toastTimer = null
 let pollTimer = null
 let lastMediaKey = ''
-let lastTasksKey = ''
+let lastTasksKey = null
 
 function send(message) {
   return new Promise((resolve) => {
