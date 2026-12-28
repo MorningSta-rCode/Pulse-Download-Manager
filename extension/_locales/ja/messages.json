@@ -225,12 +225,159 @@
     "message": "オフライン"
   },
   "copyExtensions": {
-    "message": "chrome://extensions ????"
+    "message": "chrome://extensions をコピー"
   },
   "copiedExtensions": {
-    "message": "???????????????"
+    "message": "クリップボードにコピーしました"
   },
   "statusQueued": {
-    "message": "???"
+    "message": "待機中"
+  },
+  "unsavedChanges": {
+    "message": "Unsaved changes"
+  },
+  "latencyLabel": {
+    "message": "Latency"
+  },
+  "statSent": {
+    "message": "Sent"
+  },
+  "statTakenOver": {
+    "message": "Intercepted"
+  },
+  "statStreams": {
+    "message": "Streams captured"
+  },
+  "clearStreamCache": {
+    "message": "Clear stream cache"
+  },
+  "streamCacheCleared": {
+    "message": "Stream cache cleared"
+  },
+  "resetStats": {
+    "message": "Reset stats"
+  },
+  "statsReset": {
+    "message": "Stats reset"
+  },
+  "interceptionTitle": {
+    "message": "Download interception"
+  },
+  "interceptionHint": {
+    "message": "Decide which browser downloads are handed off to Pulse automatically."
+  },
+  "minSizeLabel": {
+    "message": "Minimum file size (MB)"
+  },
+  "minSizeHint": {
+    "message": "Skip taking over files smaller than this size. Set 0 to intercept all sizes."
+  },
+  "sizeAll": {
+    "message": "All"
+  },
+  "ignoredExtTitle": {
+    "message": "Ignore file extensions"
+  },
+  "ignoredExtHint": {
+    "message": "Keep these file types inside the browser instead of sending them to Pulse."
+  },
+  "ignoredExtPlaceholder": {
+    "message": "e.g. pdf, txt, svg"
+  },
+  "add": {
+    "message": "Add"
+  },
+  "quickPresets": {
+    "message": "Quick add:"
+  },
+  "domainPlaceholder": {
+    "message": "example.com"
+  },
+  "invalidDomain": {
+    "message": "Enter a valid domain name"
+  },
+  "removeItem": {
+    "message": "Remove $1"
+  },
+  "saveShortcut": {
+    "message": "Shortcut: Ctrl+S / Cmd+S"
+  },
+  "streamsPrivacyTitle": {
+    "message": "Streams & privacy"
+  },
+  "streamsPrivacyHint": {
+    "message": "Tune background overhead and what metadata is shared with Pulse."
+  },
+  "captureStreamsLabel": {
+    "message": "Capture HLS/DASH streams"
+  },
+  "captureStreamsHint": {
+    "message": "Detect video playlists (.m3u8 / .mpd) on tabs. Turn off to reduce background network listener overhead."
+  },
+  "sendCookiesLabel": {
+    "message": "Send browser cookies"
+  },
+  "sendCookiesHint": {
+    "message": "Pass session cookies (including YouTube cookie jar) so private or signed-in downloads work in Pulse."
+  },
+  "contextMenuLabel": {
+    "message": "Right-click context menu"
+  },
+  "contextMenuHint": {
+    "message": "Show Pulse actions when you right-click links, images, videos, pages, or selections."
+  },
+  "notificationsAppearanceTitle": {
+    "message": "Notifications & appearance"
+  },
+  "notificationsAppearanceHint": {
+    "message": "Customize feedback alerts and the popup/options color theme."
+  },
+  "badgeFeedbackLabel": {
+    "message": "Toolbar badge feedback"
+  },
+  "badgeFeedbackHint": {
+    "message": "Briefly flash ✓ or ! on the Pulse toolbar icon after sending a download."
+  },
+  "themeLabel": {
+    "message": "Theme"
+  },
+  "themeHint": {
+    "message": "Applies to both the toolbar popup and this settings page."
+  },
+  "themeSystem": {
+    "message": "System"
+  },
+  "themeLight": {
+    "message": "Light"
+  },
+  "themeDark": {
+    "message": "Dark"
+  },
+  "backupTitle": {
+    "message": "Backup & restore"
+  },
+  "backupHint": {
+    "message": "Export your rules as JSON to move them between browsers or reset everything to defaults."
+  },
+  "exportSettings": {
+    "message": "Export JSON"
+  },
+  "importSettings": {
+    "message": "Import JSON"
+  },
+  "exportedSettings": {
+    "message": "Settings exported"
+  },
+  "importedSettings": {
+    "message": "Settings imported"
+  },
+  "importFailed": {
+    "message": "Could not import settings JSON"
+  },
+  "resetDefaults": {
+    "message": "Reset defaults"
+  },
+  "confirmReset": {
+    "message": "Click again to reset"
   }
 }

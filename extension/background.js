@@ -5,17 +5,19 @@ if (typeof importScripts === 'function') importScripts('shared.js')
 const {
   PORTS,
   PROTOCOL,
+  DEFAULT_SETTINGS,
   t,
   parseUrls,
   shouldTakeOver,
-  isExcluded,
+  normalizeSettings,
+  shouldIgnoreByRules,
+  mediaKindFast,
   notify,
   flashBadge,
   storageGet,
   storageSet
 } = PulseShared
 
-const DEFAULT_SETTINGS = { takeover: true, notifications: true, excluded: [] }
 const BROWSER_NAME =
   typeof browser !== 'undefined' &&
   browser.runtime &&
@@ -25,8 +27,18 @@ const BROWSER_NAME =
 const MAX_BATCH = 200
 const MAX_MEDIA_PER_TAB = 24
 const TAKEOVER_MAX_AGE_MS = 15000
+const SKIP_ONCE_TTL_MS = 15000
+const STREAM_REQUEST_TYPES = ['xmlhttprequest', 'media', 'other']
+const DEFAULT_STATS = Object.freeze({
+  sentCount: 0,
+  takenOverCount: 0,
+  streamCount: 0,
+  batchCount: 0
+})
 
 let settings = { ...DEFAULT_SETTINGS }
+let stats = { ...DEFAULT_STATS }
+let statsSaveTimer = null
 let socket = null
 let connected = false
 let connecting = false
@@ -37,6 +49,7 @@ let reconnectTimer = null
 let reconnectAttempt = 0
 let nextRequestId = 1
 const pending = new Map()
+const connectionWaiters = []
 const skipOnce = new Map()
 const mediaByTab = new Map()
 let mediaReady = Promise.resolve()
@@ -53,6 +66,31 @@ let state = {
 
 function setState(patch) {
   state = { ...state, ...patch }
+}
+
+function bumpStat(key, delta) {
+  const step = Number(delta) || 1
+  stats[key] = (Number(stats[key]) || 0) + step
+  if (statsSaveTimer) return
+  statsSaveTimer = setTimeout(() => {
+    statsSaveTimer = null
+    void storageSet({ pulseStats: { ...stats } })
+  }, 500)
+}
+
+function pruneSkipOnce(now) {
+  if (skipOnce.size <= 32) return
+  for (const [url, ts] of skipOnce) {
+    if (now - ts >= SKIP_ONCE_TTL_MS) skipOnce.delete(url)
+  }
+}
+
+function settleConnectionWaiters(ok) {
+  while (connectionWaiters.length) {
+    const waiter = connectionWaiters.shift()
+    clearTimeout(waiter.timer)
+    waiter.resolve(ok)
+  }
 }
 
 function sendRaw(payload) {
@@ -127,6 +165,7 @@ function handleMessage(event, ws, port) {
     }
     appVersion = String(message.appVersion || '')
     setState({ connected: true, port: lastPort, appVersion })
+    settleConnectionWaiters(true)
     void refreshStatus()
     return
   }
@@ -184,6 +223,7 @@ function bindSocket(ws, port, onHandshakeClose) {
     connecting = false
     setState({ connected: false, port: 0, active: 0, speed: 0, tasks: [] })
     rejectPending()
+    settleConnectionWaiters(false)
     scheduleReconnect()
   })
   ws.addEventListener('error', () => {
@@ -194,6 +234,7 @@ function bindSocket(ws, port, onHandshakeClose) {
 function tryPorts(order, index) {
   if (index >= order.length) {
     connecting = false
+    settleConnectionWaiters(false)
     scheduleReconnect()
     return
   }
@@ -274,14 +315,17 @@ function connect() {
   tryPorts(order, 0)
 }
 
-async function ensureConnected(timeoutMs) {
-  if (connected) return true
-  connect()
-  const deadline = Date.now() + (timeoutMs || 2000)
-  while (!connected && Date.now() < deadline) {
-    await new Promise((resolve) => setTimeout(resolve, 120))
-  }
-  return connected
+function ensureConnected(timeoutMs) {
+  if (connected) return Promise.resolve(true)
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      const idx = connectionWaiters.findIndex((entry) => entry.timer === timer)
+      if (idx !== -1) connectionWaiters.splice(idx, 1)
+      resolve(connected)
+    }, timeoutMs || 2000)
+    connectionWaiters.push({ resolve, timer })
+    connect()
+  })
 }
 
 async function refreshStatus() {
@@ -300,6 +344,7 @@ async function refreshStatus() {
 }
 
 async function cookieHeader(url) {
+  if (!settings.sendCookies) return ''
   try {
     const cookies = await chrome.cookies.getAll({ url })
     return cookies.map((cookie) => cookie.name + '=' + cookie.value).join('; ')
@@ -331,21 +376,27 @@ function isYouTubeUrl(value) {
  * sign-in check pass with the same session the user already has open.
  */
 async function youtubeCookieJar() {
+  if (!settings.sendCookies) return []
   const seen = new Map()
   const domains = ['youtube.com', 'google.com', 'youtu.be', 'youtube-nocookie.com']
-  for (const domain of domains) {
-    let list = []
-    try {
-      list = await chrome.cookies.getAll({ domain })
-    } catch {
-      list = []
-    }
+  const lists = await Promise.all(
+    domains.map(async (domain) => {
+      try {
+        return await chrome.cookies.getAll({ domain })
+      } catch {
+        return []
+      }
+    })
+  )
+  for (let i = 0; i < domains.length; i++) {
+    const list = lists[i]
+    const fallbackDomain = domains[i]
     for (const cookie of Array.isArray(list) ? list : []) {
       if (!cookie || !cookie.name) continue
       const entry = {
         name: String(cookie.name),
         value: String(cookie.value || ''),
-        domain: String(cookie.domain || domain),
+        domain: String(cookie.domain || fallbackDomain),
         path: String(cookie.path || '/'),
         expires: typeof cookie.expirationDate === 'number' ? Math.floor(cookie.expirationDate) : 0,
         httpOnly: !!cookie.httpOnly,
@@ -366,18 +417,6 @@ function validUrl(value) {
   } catch {
     return false
   }
-}
-
-/**
- * Manifest URLs are recognized by extension or by the response content type.
- * Media segments (.ts, .m4s) and ordinary video files are intentionally not
- * captured: yt-dlp needs the playlist, not its pieces.
- */
-function mediaKind(url, contentType) {
-  const type = String(contentType || '').toLowerCase()
-  if (/dash\+xml/.test(type) || /\.mpd(?:$|[?#])/i.test(url)) return 'dash'
-  if (/mpegurl/.test(type) || /\.m3u8(?:$|[?#])/i.test(url)) return 'hls'
-  return null
 }
 
 /**
@@ -418,9 +457,11 @@ function persistMedia() {
 mediaReady = loadMediaStore()
 
 function rememberMedia(tabId, url, contentType) {
-  if (!Number.isInteger(tabId) || tabId < 0 || !validUrl(url)) return
-  const kind = mediaKind(url, contentType)
-  if (!kind) return
+  if (!settings.captureStreams) return
+  if (!Number.isInteger(tabId) || tabId < 0 || !url) return
+  // Fast-path regex check before parsing URL to keep webRequest overhead near zero.
+  const kind = mediaKindFast(url, contentType)
+  if (!kind || !validUrl(url)) return
   const list = mediaByTab.get(tabId) || []
   const existing = list.find((entry) => entry.url === url)
   if (existing) {
@@ -435,6 +476,7 @@ function rememberMedia(tabId, url, contentType) {
       at: Date.now()
     })
     if (list.length > MAX_MEDIA_PER_TAB) list.length = MAX_MEDIA_PER_TAB
+    bumpStat('streamCount', 1)
   }
   mediaByTab.set(tabId, list)
   persistMedia()
@@ -467,7 +509,8 @@ async function sendMedia(entry, tab, title) {
   if (!entry) return { ok: false, error: t('notifNoStreams') }
   const cleanTitle = String(title || '').replace(/\s+/g, ' ').trim().slice(0, 180)
   const fileStem = safeMediaFileName(cleanTitle)
-  const cookieJar = tab && isYouTubeUrl(tab.url) ? await youtubeCookieJar() : undefined
+  const cookieJar =
+    settings.sendCookies && tab && isYouTubeUrl(tab.url) ? await youtubeCookieJar() : undefined
   const result = await addDownload({
     url: entry.url,
     referrer: (tab && tab.url) || '',
@@ -485,18 +528,21 @@ async function addDownload(input) {
   if (!validUrl(url)) return { ok: false, error: t('invalidUrl') }
   if (!(await ensureConnected(2000))) return { ok: false, error: t('errOffline') }
   let cookieJar =
-    Array.isArray(input.cookieJar) && input.cookieJar.length ? input.cookieJar : undefined
-  if (!cookieJar && isYouTubeUrl(url)) {
+    settings.sendCookies && Array.isArray(input.cookieJar) && input.cookieJar.length
+      ? input.cookieJar
+      : undefined
+  if (settings.sendCookies && !cookieJar && isYouTubeUrl(url)) {
     const fetched = await youtubeCookieJar()
     if (fetched.length) cookieJar = fetched
   }
-  const cookies =
-    input.cookies === undefined
+  const cookies = !settings.sendCookies
+    ? ''
+    : input.cookies === undefined
       ? cookieJar
         ? ''
         : await cookieHeader(url)
       : input.cookies
-  return request({
+  const result = await request({
     type: 'add',
     url,
     fileName: input.fileName || '',
@@ -507,6 +553,8 @@ async function addDownload(input) {
     cookieJar: cookieJar || [],
     userAgent: navigator.userAgent
   })
+  if (result.ok) bumpStat('sentCount', 1)
+  return result
 }
 
 async function addBatch(urls, referrer) {
@@ -516,6 +564,7 @@ async function addBatch(urls, referrer) {
   let youtubeJarPromise = null
   const items = await Promise.all(
     unique.map(async (url) => {
+      if (!settings.sendCookies) return { url, cookies: '' }
       if (isYouTubeUrl(url)) {
         youtubeJarPromise = youtubeJarPromise || youtubeCookieJar()
         const jar = await youtubeJarPromise
@@ -524,7 +573,7 @@ async function addBatch(urls, referrer) {
       return { url, cookies: await cookieHeader(url) }
     })
   )
-  return request(
+  const result = await request(
     {
       type: 'addBatch',
       items,
@@ -533,17 +582,23 @@ async function addBatch(urls, referrer) {
     },
     20000
   )
+  if (result.ok) {
+    const count = Number(result.added) || unique.length
+    bumpStat('batchCount', 1)
+    bumpStat('sentCount', count)
+  }
+  return result
 }
 
 function feedback(result, name) {
   if (result.ok) {
-    flashBadge('✓', '#2f5fd0')
+    flashBadge('✓', '#2f5fd0', settings.badgeFeedback)
     if (settings.notifications) {
       notify(t('notifSentTitle'), t('notifSent', [name || t('added')]))
     }
     return
   }
-  flashBadge('!', '#c81e3f')
+  flashBadge('!', '#c81e3f', settings.badgeFeedback)
   if (settings.notifications) {
     notify(t('notifFailedTitle'), result.error || t('notifFailed'))
   }
@@ -563,7 +618,7 @@ async function sendBatchWithFeedback(urls, referrer) {
   }
   const result = await addBatch(unique, referrer)
   if (result.ok) {
-    flashBadge('✓', '#2f5fd0')
+    flashBadge('✓', '#2f5fd0', settings.badgeFeedback)
     if (settings.notifications) {
       notify(t('notifSentTitle'), t('notifBatch', [String(result.added || unique.length)]))
     }
@@ -684,6 +739,10 @@ function createMenus() {
         menuRebuildPending = false
         chrome.contextMenus.removeAll(() => {
           void chrome.runtime.lastError
+          if (!settings.contextMenu) {
+            resolve()
+            return
+          }
           const items = [
             { id: 'pulse-link', title: t('menuLink'), contexts: ['link'] },
             { id: 'pulse-image', title: t('menuImage'), contexts: ['image'] },
@@ -710,8 +769,6 @@ function createMenus() {
 chrome.contextMenus.onClicked.addListener((info, tab) => {
   const referrer = info.pageUrl || (tab && tab.url) || ''
   if (info.menuItemId === 'pulse-link' && info.linkUrl) {
-    // Right-clicking a link inside a larger text selection used to send only
-    // that one link. If several links are covered, send the whole selection.
     void collectSelectedLinks(tab, info.frameId, info.selectionText).then((urls) => {
       const unique = [...new Set(urls.filter(validUrl))]
       if (unique.length > 1) return sendBatchWithFeedback(unique, referrer)
@@ -754,14 +811,16 @@ chrome.commands.onCommand.addListener((command) => {
 })
 
 // Manifest capture runs at the service-worker top level so Chrome can wake the
-// worker for a stream even when the popup has never been opened.
+// worker for a stream even when the popup has never been opened. Narrowing
+// resource types avoids waking the handler for images, scripts, CSS, and fonts.
 chrome.webRequest.onBeforeRequest.addListener(
   (details) => rememberMedia(details.tabId, details.url, ''),
-  { urls: ['<all_urls>'] }
+  { urls: ['<all_urls>'], types: STREAM_REQUEST_TYPES }
 )
 
 chrome.webRequest.onHeadersReceived.addListener(
   (details) => {
+    if (!settings.captureStreams) return
     const headers = details.responseHeaders || []
     const contentType = headers.find(
       (header) => String(header.name || '').toLowerCase() === 'content-type'
@@ -769,7 +828,7 @@ chrome.webRequest.onHeadersReceived.addListener(
     const value = contentType && contentType.value ? contentType.value.split(';')[0].trim() : ''
     if (value) rememberMedia(details.tabId, details.url, value)
   },
-  { urls: ['<all_urls>'] },
+  { urls: ['<all_urls>'], types: STREAM_REQUEST_TYPES },
   ['responseHeaders']
 )
 
@@ -790,15 +849,21 @@ chrome.downloads.onCreated.addListener((item) => {
     if (!shouldTakeOver(item, chrome.runtime.id, TAKEOVER_MAX_AGE_MS)) return
     if (!settings.takeover) return
     if (!validUrl(item.url)) return
-    if (isExcluded(item.url, settings.excluded)) return
+
+    const fileName = item.filename ? item.filename.split(/[\\/]/).pop() : ''
+    if (shouldIgnoreByRules(item.url, fileName, item.totalBytes || item.fileSize || 0, settings)) {
+      return
+    }
+
+    const now = Date.now()
+    pruneSkipOnce(now)
     const skippedAt = skipOnce.get(item.url)
-    if (skippedAt && Date.now() - skippedAt < 10000) {
+    if (skippedAt && now - skippedAt < SKIP_ONCE_TTL_MS) {
       skipOnce.delete(item.url)
       return
     }
     if (!(await ensureConnected(2500))) return
 
-    const fileName = item.filename ? item.filename.split(/[\\/]/).pop() : ''
     try {
       await chrome.downloads.cancel(item.id)
     } catch {
@@ -810,16 +875,17 @@ chrome.downloads.onCreated.addListener((item) => {
       /* ignore */
     }
 
-    const youtubeTask = isYoutubeUrl(item.url)
+    const youtubeTask = isYouTubeUrl(item.url)
     const result = await addDownload({
       url: item.url,
       fileName,
       referrer: item.referrer || '',
-      cookies: youtubeTask ? undefined : await cookieHeader(item.url)
+      cookies: youtubeTask || !settings.sendCookies ? undefined : await cookieHeader(item.url)
     })
 
     if (result.ok) {
-      flashBadge('✓', '#2f5fd0')
+      bumpStat('takenOverCount', 1)
+      flashBadge('✓', '#2f5fd0', settings.badgeFeedback)
       return
     }
 
@@ -844,7 +910,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       active: state.active,
       speed: state.speed,
       tasks: state.tasks,
-      settings
+      settings,
+      stats
     })
     return true
   }
@@ -860,7 +927,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         active: next.active,
         speed: next.speed,
         tasks: next.tasks,
-        settings
+        settings,
+        stats
       })
     })()
     return true
@@ -875,6 +943,18 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     void mediaReady.then(() =>
       sendResponse({ ok: true, media: mediaForTab(Number(message.tabId)) })
     )
+    return true
+  }
+
+  if (message.type === 'pulse:clear-media') {
+    const tabId = Number(message.tabId)
+    if (Number.isInteger(tabId) && tabId >= 0) {
+      mediaByTab.delete(tabId)
+    } else {
+      mediaByTab.clear()
+    }
+    persistMedia()
+    sendResponse({ ok: true })
     return true
   }
 
@@ -910,12 +990,26 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
   if (message.type === 'pulse:test') {
     void (async () => {
+      const started = Date.now()
       if (!connected && !(await ensureConnected(2500))) {
         sendResponse({ ok: false, error: t('errOffline') })
         return
       }
-      sendResponse(await request({ type: 'ping' }))
+      const res = await request({ type: 'ping' })
+      sendResponse(res.ok ? { ...res, latencyMs: Math.max(1, Date.now() - started) } : res)
     })()
+    return true
+  }
+
+  if (message.type === 'pulse:get-stats') {
+    sendResponse({ ok: true, stats })
+    return true
+  }
+
+  if (message.type === 'pulse:reset-stats') {
+    stats = { ...DEFAULT_STATS }
+    void storageSet({ pulseStats: { ...stats } })
+    sendResponse({ ok: true, stats })
     return true
   }
 
@@ -927,14 +1021,24 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
 
   if (message.type === 'pulse:save-settings') {
-    const next = message.settings || {}
-    settings = {
-      takeover: next.takeover === undefined ? settings.takeover : !!next.takeover,
-      notifications:
-        next.notifications === undefined ? settings.notifications : !!next.notifications,
-      excluded: Array.isArray(next.excluded) ? next.excluded : settings.excluded
-    }
+    const prevContextMenu = settings.contextMenu
+    const prevCaptureStreams = settings.captureStreams
+    settings = normalizeSettings({ ...settings, ...(message.settings || {}) })
     void storageSet(settings)
+    if (settings.contextMenu !== prevContextMenu) createMenus()
+    if (!settings.captureStreams && prevCaptureStreams) {
+      mediaByTab.clear()
+      persistMedia()
+    }
+    sendResponse({ ok: true, settings })
+    return true
+  }
+
+  if (message.type === 'pulse:reset-settings') {
+    const prevContextMenu = settings.contextMenu
+    settings = normalizeSettings(DEFAULT_SETTINGS)
+    void storageSet(settings)
+    if (settings.contextMenu !== prevContextMenu) createMenus()
     sendResponse({ ok: true, settings })
     return true
   }
@@ -942,9 +1046,18 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local') return
-  if (changes.takeover) settings.takeover = !!changes.takeover.newValue
-  if (changes.notifications) settings.notifications = !!changes.notifications.newValue
-  if (changes.excluded) settings.excluded = changes.excluded.newValue || []
+  const patch = {}
+  for (const key of Object.keys(DEFAULT_SETTINGS)) {
+    if (changes[key]) patch[key] = changes[key].newValue
+  }
+  if (Object.keys(patch).length) {
+    const prevContextMenu = settings.contextMenu
+    settings = normalizeSettings({ ...settings, ...patch })
+    if (settings.contextMenu !== prevContextMenu) createMenus()
+  }
+  if (changes.pulseStats && changes.pulseStats.newValue) {
+    stats = { ...DEFAULT_STATS, ...changes.pulseStats.newValue }
+  }
 })
 
 chrome.runtime.onInstalled.addListener((details) => {
@@ -965,11 +1078,10 @@ chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === 'pulse-reconnect' && !connected) connect()
 })
 
-void storageGet(DEFAULT_SETTINGS).then((loaded) => {
-  settings = {
-    takeover: loaded.takeover !== false,
-    notifications: loaded.notifications !== false,
-    excluded: Array.isArray(loaded.excluded) ? loaded.excluded : []
+void storageGet({ ...DEFAULT_SETTINGS, pulseStats: { ...DEFAULT_STATS } }).then((loaded) => {
+  settings = normalizeSettings(loaded)
+  if (loaded.pulseStats && typeof loaded.pulseStats === 'object') {
+    stats = { ...DEFAULT_STATS, ...loaded.pulseStats }
   }
   createMenus()
   connect()

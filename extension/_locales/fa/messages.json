@@ -225,12 +225,159 @@
     "message": "آفلاین"
   },
   "copyExtensions": {
-    "message": "??? chrome://extensions"
+    "message": "کپی chrome://extensions"
   },
   "copiedExtensions": {
-    "message": "?? ????? ??? ??"
+    "message": "در کلیپ‌بورد کپی شد"
   },
   "statusQueued": {
-    "message": "?? ??"
+    "message": "در صف"
+  },
+  "unsavedChanges": {
+    "message": "تغییرات ذخیره نشده"
+  },
+  "latencyLabel": {
+    "message": "تأخیر"
+  },
+  "statSent": {
+    "message": "ارسال‌شده"
+  },
+  "statTakenOver": {
+    "message": "دریافت‌شده"
+  },
+  "statStreams": {
+    "message": "استریم‌های شناسایی‌شده"
+  },
+  "clearStreamCache": {
+    "message": "پاک کردن کش استریم"
+  },
+  "streamCacheCleared": {
+    "message": "کش استریم پاک شد"
+  },
+  "resetStats": {
+    "message": "صفر کردن آمار"
+  },
+  "statsReset": {
+    "message": "آمار صفر شد"
+  },
+  "interceptionTitle": {
+    "message": "دریافت خودکار دانلودها"
+  },
+  "interceptionHint": {
+    "message": "تعیین کنید کدام دانلودهای مرورگر به‌صورت خودکار به Pulse منتقل شوند."
+  },
+  "minSizeLabel": {
+    "message": "حداقل حجم فایل (مگابایت)"
+  },
+  "minSizeHint": {
+    "message": "فایل‌های کوچک‌تر از این حجم در مرورگر می‌مانند. برای همه حجم‌ها 0 بگذارید."
+  },
+  "sizeAll": {
+    "message": "همه"
+  },
+  "ignoredExtTitle": {
+    "message": "نادیده گرفتن پسوندها"
+  },
+  "ignoredExtHint": {
+    "message": "این نوع فایل‌ها در مرورگر دانلود می‌شوند و به Pulse فرستاده نمی‌شوند."
+  },
+  "ignoredExtPlaceholder": {
+    "message": "مثلاً pdf, txt, svg"
+  },
+  "add": {
+    "message": "افزودن"
+  },
+  "quickPresets": {
+    "message": "افزودن سریع:"
+  },
+  "domainPlaceholder": {
+    "message": "example.com"
+  },
+  "invalidDomain": {
+    "message": "یک نام دامنه معتبر وارد کنید"
+  },
+  "removeItem": {
+    "message": "حذف $1"
+  },
+  "saveShortcut": {
+    "message": "میان‌بر: Ctrl+S / Cmd+S"
+  },
+  "streamsPrivacyTitle": {
+    "message": "استریم و حریم خصوصی"
+  },
+  "streamsPrivacyHint": {
+    "message": "سربار پس‌زمینه و اطلاعات ارسالی به Pulse را کنترل کنید."
+  },
+  "captureStreamsLabel": {
+    "message": "شناسایی استریم‌های HLS/DASH"
+  },
+  "captureStreamsHint": {
+    "message": "شناسایی پلی‌لیست‌های ویدیویی (.m3u8 / .mpd) در تب‌ها. خاموش کردن آن مصرف منابع را کاهش می‌دهد."
+  },
+  "sendCookiesLabel": {
+    "message": "ارسال کوکی‌های مرورگر"
+  },
+  "sendCookiesHint": {
+    "message": "ارسال کوکی‌های نشست (شامل کوکی‌های یوتیوب) برای دانلود فایل‌های نیازمند ورود به حساب."
+  },
+  "contextMenuLabel": {
+    "message": "منوی کلیک راست"
+  },
+  "contextMenuHint": {
+    "message": "نمایش گزینه‌های Pulse هنگام کلیک راست روی لینک، تصویر، ویدیو یا صفحه."
+  },
+  "notificationsAppearanceTitle": {
+    "message": "اعلان‌ها و ظاهر"
+  },
+  "notificationsAppearanceHint": {
+    "message": "بازخوردها و تم رنگی پاپ‌آپ و تنظیمات را شخصی‌سازی کنید."
+  },
+  "badgeFeedbackLabel": {
+    "message": "بازخورد روی آیکون افزونه"
+  },
+  "badgeFeedbackHint": {
+    "message": "نمایش کوتاه ✓ یا ! روی آیکون Pulse پس از ارسال دانلود."
+  },
+  "themeLabel": {
+    "message": "تم ظاهری"
+  },
+  "themeHint": {
+    "message": "روی پاپ‌آپ و همین صفحه تنظیمات اعمال می‌شود."
+  },
+  "themeSystem": {
+    "message": "سیستم"
+  },
+  "themeLight": {
+    "message": "روشن"
+  },
+  "themeDark": {
+    "message": "تاریک"
+  },
+  "backupTitle": {
+    "message": "پشتیبان‌گیری و بازیابی"
+  },
+  "backupHint": {
+    "message": "تنظیمات خود را با فرمت JSON خروجی بگیرید، وارد کنید یا به حالت پیش‌فرض برگردانید."
+  },
+  "exportSettings": {
+    "message": "خروجی JSON"
+  },
+  "importSettings": {
+    "message": "ورود JSON"
+  },
+  "exportedSettings": {
+    "message": "تنظیمات خروجی گرفته شد"
+  },
+  "importedSettings": {
+    "message": "تنظیمات وارد شد"
+  },
+  "importFailed": {
+    "message": "ورود فایل JSON تنظیمات ناموفق بود"
+  },
+  "resetDefaults": {
+    "message": "بازنشانی پیش‌فرض"
+  },
+  "confirmReset": {
+    "message": "برای بازنشانی دوباره کلیک کنید"
   }
 }
