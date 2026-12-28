@@ -72,7 +72,7 @@ function renderTasks(tasks) {
   const active = tasks.filter((task) =>
     ['queued', 'connecting', 'downloading'].includes(task.status)
   )
-  els.taskList.innerHTML = ''
+  els.taskList.replaceChildren()
   els.empty.classList.toggle('hidden', active.length > 0)
   for (const task of active.slice(0, 4)) {
     const percent =
@@ -90,23 +90,26 @@ function renderTasks(tasks) {
     const speed = task.speed ? ' · ' + formatSpeed(task.speed) : ''
     const node = document.createElement('div')
     node.className = 'task'
-    node.innerHTML =
-      '<div class="task-top">' +
-      '<span class="task-name" title="' +
-      escapeHtml(task.name) +
-      '">' +
-      escapeHtml(task.name) +
-      '</span>' +
-      '<span class="task-pct">' +
-      escapeHtml(statusText) +
-      '</span>' +
-      '</div>' +
-      '<div class="bar"><span style="width:' +
-      percent +
-      '%"></span></div>' +
-      '<div class="task-meta" dir="ltr">' +
-      escapeHtml(meta + speed) +
-      '</div>'
+    const top = document.createElement('div')
+    top.className = 'task-top'
+    const nameEl = document.createElement('span')
+    nameEl.className = 'task-name'
+    nameEl.title = task.name || ''
+    nameEl.textContent = task.name || ''
+    const pctEl = document.createElement('span')
+    pctEl.className = 'task-pct'
+    pctEl.textContent = statusText
+    top.append(nameEl, pctEl)
+    const bar = document.createElement('div')
+    bar.className = 'bar'
+    const fill = document.createElement('span')
+    fill.style.width = percent + '%'
+    bar.appendChild(fill)
+    const metaEl = document.createElement('div')
+    metaEl.className = 'task-meta'
+    metaEl.dir = 'ltr'
+    metaEl.textContent = meta + speed
+    node.append(top, bar, metaEl)
     els.taskList.appendChild(node)
   }
 }
@@ -132,20 +135,22 @@ function renderMedia(list) {
   if (key === lastMediaKey) return
   lastMediaKey = key
   els.mediaCard.classList.toggle('hidden', media.length === 0)
-  els.mediaList.innerHTML = ''
+  els.mediaList.replaceChildren()
   for (const entry of media) {
     const node = document.createElement('button')
     node.type = 'button'
     node.className = 'media-item'
     node.title = entry.url
-    node.innerHTML =
-      '<span class="media-kind">' +
-      (entry.kind === 'dash' ? 'DASH' : 'HLS') +
-      '</span><span class="media-url">' +
-      escapeHtml(shortMediaUrl(entry.url)) +
-      '</span><span class="media-send">' +
-      escapeHtml(t('sendStream')) +
-      '</span>'
+    const kindEl = document.createElement('span')
+    kindEl.className = 'media-kind'
+    kindEl.textContent = entry.kind === 'dash' ? 'DASH' : 'HLS'
+    const urlEl = document.createElement('span')
+    urlEl.className = 'media-url'
+    urlEl.textContent = shortMediaUrl(entry.url)
+    const sendEl = document.createElement('span')
+    sendEl.className = 'media-send'
+    sendEl.textContent = t('sendStream')
+    node.append(kindEl, urlEl, sendEl)
     node.addEventListener('click', () => void sendStream(entry))
     els.mediaList.appendChild(node)
   }
