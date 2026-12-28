@@ -314,7 +314,7 @@ You can load the extension from the copy bundled with Pulse or from the release 
 4. Pin the Pulse extension to the toolbar if you want quick access.
 5. Open the popup and confirm that the status shows **Connected**.
 
-The extension ID is fixed by the key in `extension/manifest.json`, so unpacked installs keep the same ID. After an app update, click **Reload** on `chrome://extensions` to pick up the new extension files.
+Chrome assigns the extension ID for store builds and for unpacked installs without a manifest key, so the release package does not carry one. After an app update, click **Reload** on `chrome://extensions` to pick up the new extension files.
 
 #### Firefox
 
@@ -332,7 +332,7 @@ Firefox removes temporary add-ons when the browser restarts. Load the add-on aga
 ### How it works
 
 - Pulse runs a local WebSocket bridge on `127.0.0.1`, using the first free port from `19527` to `19530`.
-- The bridge accepts the fixed Chrome extension origin derived from the public key in the Chrome manifest. Firefox assigns a random `moz-extension://` origin per profile, so the bridge accepts that scheme as well. Web pages cannot use either scheme, and the bridge also checks the local Host header.
+- The bridge accepts Chrome and Edge extension origins (`chrome-extension://...`) and Firefox `moz-extension://` origins, and verifies the extension ID declared during the handshake. Web pages cannot use either scheme, and the bridge also checks the local Host header.
 - Cookies, referrer and user agent are forwarded only for the download you send to Pulse. For YouTube links the extension sends the structured cookies for `youtube.com` and `google.com` instead of a header; Pulse stores them with the task in its local state (like the Cookie header on normal tasks), writes a temporary cookie file for yt-dlp during that task, and deletes the file when the run ends. A cookies.txt file or browser profile chosen in Settings still applies to tasks added inside Pulse.
 - Captured streams are stored per tab and cleared when the tab navigates or closes.
 - Takeover can be paused from the popup or disabled per domain in the extension options.

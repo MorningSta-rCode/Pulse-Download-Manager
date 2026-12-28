@@ -604,7 +604,7 @@
 <li><strong>Developer mode</strong> をオンにし、<strong>Load unpacked</strong> を選んで <code>manifest.json</code> を含むフォルダーを選択します。</li>
 <li>速くアクセスしたい場合は Pulse 拡張機能をツールバーにピン留めし、ポップアップを開いてステータスが <strong>Connected</strong> であることを確認します。</li>
 </ol>
-<p>拡張機能 ID は固定されているため、アンパックインストールでも同じ ID が保たれます。アプリ更新後は拡張機能ページの <strong>Reload</strong> をクリックして新しいファイルを取り込みます。</p>
+<p>拡張機能 ID はストア版およびマニフェストキーを持たない unpacked 版に対して Chrome が割り当てます。アプリ更新後は拡張機能ページの <strong>Reload</strong> をクリックして新しいファイルを取り込みます。</p>
 <h3>Firefox にインストール</h3>
 <ol>
 <li>Firefox 用ファイルを取得します: Pulse で <strong>Open Firefox folder</strong> または <strong>Copy Firefox path</strong> をクリックする（Pulse が Firefox マニフェスト適用済みのコピーを用意します）か、リリースページから <code>Pulse-Firefox-Extension-*.zip</code> をダウンロードして展開します。Firefox 140 以降が必要です。</li>
@@ -624,7 +624,7 @@
 <li><strong>ドメイン除外:</strong> 拡張機能オプションで特定サイトの引き継ぎを無効にできます。</li>
 </ul>
 <div class="doc-note">Pulse が起動していない場合、ブラウザは通常どおりダウンロードを保持します。</div><h3>仕組み</h3>
-<p>ブラウザ拡張機能は、ブラウザの中で起きているダウンロードやページ操作を、Pulse へ橋渡しする仕組みです。Pulse は <code>127.0.0.1</code> のローカル WebSocket ブリッジで待ち受け、ポート <code>19527</code> から <code>19530</code> のうち最初に空いているものを使います。ブリッジは拡張機能の識別を重視しており、Chrome ではマニフェストの公開キーから導かれる固定オリジンを受け入れ、Firefox ではプロファイルごとに割り当てられる <code>moz-extension://</code> スキームも受け入れます。Web ページはどちらのスキームも使えず、ローカルの Host ヘッダーも確認されます。</p>
+<p>ブラウザ拡張機能は、ブラウザの中で起きているダウンロードやページ操作を、Pulse へ橋渡しする仕組みです。Pulse は <code>127.0.0.1</code> のローカル WebSocket ブリッジで待ち受け、ポート <code>19527</code> から <code>19530</code> のうち最初に空いているものを使います。ブリッジは Chrome と Edge の拡張機能オリジン（<code>chrome-extension://...</code>）および Firefox のプロファイルごとの <code>moz-extension://</code> オリジンを受け入れ、ハンドシェイクで申告された拡張機能 ID を検証し、ローカルの Host ヘッダーも確認します。Web ページはどちらのスキームも使えません。</p>
 <p>ダウンロード引き継ぎでは、ブラウザ側の新しいダウンロードがキャンセルされ、Pulse のキューへ、Cookie、リファラー、ユーザーエージェントとともに渡されます。ブラウザを再起動したときに、完了済みや古い履歴エントリを引き継ぎ直さないための配慮も含まれます。YouTube のリンクやページを送る場合、拡張機能はブラウザの YouTube と Google Cookie をそのタスクに添付します。Pulse はそれらをタスクとともにローカル状態に保存し、実行中に yt-dlp 用の一時 Cookie ファイルを書き、終了時にファイルを削除します。ストリームキャプチャはタブごとに保存され、タブの遷移や閉鎖でクリアされます。</p>
 <h3>Chrome に入れて引き継ぎを試す例</h3>
 <p>業務でブラウザから資料を頻繁に落とす環境を想定します。まず Pulse で <strong>Settings → Tools → Browser extension</strong> を開き、<strong>Enable browser integration</strong> をオンにします。次に、Pulse の <strong>Open extension folder</strong>、または <strong>Copy path</strong> から拡張機能フォルダーを開くか、公式 Releases ページから <code>Pulse-Chrome-Extension-*.zip</code> をダウンロードして展開します。</p>
@@ -640,14 +640,14 @@
 <tr><th>項目</th><th>Chrome と Edge</th><th>Firefox</th></tr>
 <tr><td>読み込み場所</td><td><code>chrome://extensions</code> または <code>edge://extensions</code></td><td><code>about:debugging#/runtime/this-firefox</code></td></tr>
 <tr><td>方法</td><td><strong>Load unpacked</strong></td><td><strong>Load Temporary Add-on</strong></td></tr>
-<tr><td>恒久性</td><td>固定 ID のため、更新後も同じ ID を維持します</td><td>再起動時に一時アドオンは削除されます</td></tr>
+<tr><td>恒久性</td><td>ストア版と固定フォルダーの unpacked 版は同じ ID を維持します</td><td>再起動時に一時アドオンは削除されます</td></tr>
 <tr><td>ファイル</td><td><code>Pulse-Chrome-Extension-*.zip</code> または同梱フォルダー</td><td><code>Pulse-Firefox-Extension-*.zip</code> または Pulse が用意したコピー</td></tr>
 </table>
 <h3>コツとよくある間違い</h3>
 <ul>
 <li><strong>Pulse 側の統合を先に有効にする:</strong> 拡張機能だけ入れて Pulse 側の <strong>Enable browser integration</strong> がオフでは、ポップアップはオフライン表示のままになります。</li>
 <li><strong>展開後のフォルダーを選ぶ:</strong> <strong>Load unpacked</strong> では、<code>manifest.json</code> を含むフォルダーを選択します。ZIP のまま選んだり、階層を一つ間違えたりすると読み込めません。</li>
-<li><strong>アプリ更新後に Reload する:</strong> 拡張機能 ID は固定ですが、ファイルは更新されます。アプリ更新後は、拡張機能ページで <strong>Reload</strong> をクリックして新しいファイルを取り込みます。</li>
+<li><strong>アプリ更新後に Reload する:</strong> 拡張機能 ID はインストールごとに固定ですが、ファイルは更新されます。アプリ更新後は、拡張機能ページで <strong>Reload</strong> をクリックして新しいファイルを取り込みます。</li>
 <li><strong>引き継ぎスイッチとドメイン除外を確認する:</strong> ダウンロードがブラウザに残る場合は、ポップアップの引き継ぎがオンか、特定サイトがドメイン除外に入っていないか、Pulse が起動中かを見ます。</li>
 <li><strong>Firefox の一時読み込みを恒久扱いしない:</strong> リリース ZIP は Mozilla の署名を受けていないため、<code>about:addons</code> から恒久インストールするものではありません。再起動後は <code>about:debugging</code> から読み直します。</li>
 </ul>

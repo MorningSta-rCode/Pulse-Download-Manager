@@ -421,7 +421,7 @@ open /Applications/Pulse.app</code></pre>
 <li>Turn on <strong>Developer mode</strong>, choose <strong>Load unpacked</strong>, and select the folder that contains <code>manifest.json</code>.</li>
 <li>Pin the Pulse extension to the toolbar if you want quick access, then open the popup and confirm the status shows <strong>Connected</strong>.</li>
 </ol>
-<p>The extension ID is fixed, so unpacked installs keep the same identity. After an app update, click <strong>Reload</strong> on the extensions page to pick up the new files.</p>
+<p>Chrome assigns the extension ID for store builds and for unpacked installs without a manifest key. After an app update, click <strong>Reload</strong> on the extensions page to pick up the new files.</p>
 <h3>Install on Firefox</h3>
 <ol>
 <li>Get the Firefox files: click <strong>Open Firefox folder</strong> or <strong>Copy Firefox path</strong> in Pulse (Pulse prepares a copy with the Firefox manifest applied), or download and extract <code>Pulse-Firefox-Extension-*.zip</code> from the Releases page. Firefox 140 or later is required.</li>
@@ -442,7 +442,7 @@ open /Applications/Pulse.app</code></pre>
 </ul>
 <div class="doc-note">If Pulse is not running, the browser keeps the download as usual.</div>
 <h3>How the browser bridge works</h3>
-<p>Nothing about the extension talks to the internet unless you ask it to. Pulse runs a small WebSocket bridge bound to <code>127.0.0.1</code> only, trying ports 19527 through 19530 until one is free. The bridge accepts connections from Pulse's own extension origin (pinned by the public key in the Chrome manifest; Firefox gets its per-profile <code>moz-extension://</code> origin), and it checks the local Host header as well. Ordinary web pages cannot use either scheme, so a random site cannot use your browser extension as a back door into your download queue.</p>
+<p>Nothing about the extension talks to the internet unless you ask it to. Pulse runs a small WebSocket bridge bound to <code>127.0.0.1</code> only, trying ports 19527 through 19530 until one is free. The bridge accepts Chrome and Edge extension origins (<code>chrome-extension://...</code>) and Firefox's per-profile <code>moz-extension://</code> origins, verifies the extension ID declared during the handshake, and checks the local Host header as well. Ordinary web pages cannot use either scheme, so a random site cannot use your browser extension as a back door into your download queue.</p>
 <p>When you send something, only that task carries the context it needs. Browser downloads arrive with their cookies, referrer and user agent attached. For YouTube links, the extension sends structured cookies for youtube.com and google.com instead of a raw header; Pulse stores them with the task, writes a temporary cookie file for yt-dlp during that run, and deletes the file when the run ends. Stream captures are kept per tab and cleared when the tab navigates or closes, which is why a stale stream disappears from the popup instead of haunting it.</p>
 <h3>Walkthrough: prove takeover works, in two minutes</h3>
 <ol>

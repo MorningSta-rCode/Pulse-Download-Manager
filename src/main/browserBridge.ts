@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import type { IncomingMessage } from 'node:http'
 import { join } from 'node:path'
@@ -12,16 +11,18 @@ import { isYoutubeUrl } from './util'
  * Localhost bridge used by the Pulse browser extensions.
  *
  * The server binds to 127.0.0.1 only and rejects every WebSocket handshake
- * whose Origin is not the exact Chrome extension ID embedded in
- * extension/manifest.json or a Firefox moz-extension origin.
+ * whose Origin is not a browser extension origin: chrome-extension:// for
+ * Chrome and Edge, or moz-extension:// for Firefox.
  *
- * Chrome derives the ID from the manifest's public key, so the origin cannot
- * be spoofed by another Chrome extension. Firefox assigns a random UUID per
- * profile, so any moz-extension origin is accepted at handshake time, but the
- * hello message must then declare the fixed Gecko add-on ID from
- * manifest.firefox.json (runtime.id returns that ID in Firefox). Web pages
- * cannot use the extension schemes, and the Host header must still point at
- * the local bridge port.
+ * Chrome Web Store packages cannot include a manifest "key" field, and Chrome
+ * assigns the extension ID at install time. The handshake therefore accepts a
+ * valid chrome-extension origin and checks that the hello message's runtime
+ * ID matches that origin. Firefox assigns a random UUID per profile, so any
+ * moz-extension origin is accepted at handshake time, but the hello message
+ * must then declare the fixed Gecko add-on ID from manifest.firefox.json
+ * (runtime.id returns that ID in Firefox). Web pages cannot use either
+ * extension scheme, and the Host header must still point at the local bridge
+ * port.
  */
 
 const PORTS = [19527, 19528, 19529, 19530]
@@ -40,23 +41,7 @@ const MAX_COOKIE_VALUE_LENGTH = 4096
 const MAX_REFERRER_LENGTH = 2048
 const MAX_UA_LENGTH = 512
 
-/** Public key from extension/manifest.json. Keep the two files in sync. */
-const EXTENSION_KEY =
-  'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAzwjHHuDKjQugB1XFRmKKAMolB67Od+sA/2bEDnkmC9b8DHUPWZtStkyKXMJMb0/nefCt1Exhdp91GzQJq9VDJeaLPAhLUaPVjVrOELCmnMMPyjteVYd8I+URVgcpm7fTTyazhYn/ONyIwpiSuRQnZx6abkz1Vr1F/UP4xvF9KTQ7lsSSHn5Ve4yM3LDz52Nco86gAjyRFJ6HKkpAS6Zjn26PXCRqLGLMnPQ3hxgL87vXsuzhFhqkZ9/8+asRVfENhpMZ+mrhviPV06l7q1LcwD6d/lt9SiQNPOgTjMwj50RByGOgMNKCyUqZdM4DYDopM1M1LdWZ3NjmDiLhpCQtzwIDAQAB' // gitleaks:allow - public extension key copied from manifest.json
-
-function extensionIdFromKey(key: string): string {
-  const der = Buffer.from(key, 'base64')
-  const digest = createHash('sha256').update(der).digest()
-  let id = ''
-  for (let i = 0; i < 16; i++) {
-    id += String.fromCharCode(97 + (digest[i] >> 4))
-    id += String.fromCharCode(97 + (digest[i] & 0x0f))
-  }
-  return id
-}
-
-export const EXTENSION_ID = extensionIdFromKey(EXTENSION_KEY)
-const EXTENSION_ORIGIN = `chrome-extension://${EXTENSION_ID}`
+const CHROME_EXTENSION_ORIGIN = /^chrome-extension:\/\/([a-p]{32})$/
 const MOZ_EXTENSION_ORIGIN =
   /^moz-extension:\/\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 /** Fixed add-on ID from extension/manifest.firefox.json. */
@@ -66,6 +51,7 @@ interface ClientState {
   ws: WebSocket
   ready: boolean
   firefox: boolean
+  extensionId: string
   hello: NodeJS.Timeout
   adds: number[]
   messages: number[]
@@ -424,7 +410,8 @@ export class BrowserBridge {
 
   private verifyOrigin(req: IncomingMessage, port: number): boolean {
     const origin = String(req.headers.origin || '')
-    if (origin !== EXTENSION_ORIGIN && !MOZ_EXTENSION_ORIGIN.test(origin)) return false
+    const chromeMatch = CHROME_EXTENSION_ORIGIN.exec(origin)
+    if (!chromeMatch && !MOZ_EXTENSION_ORIGIN.test(origin)) return false
     const host = String(req.headers.host || '').toLowerCase()
     return host === `127.0.0.1:${port}` || host === `localhost:${port}`
   }
@@ -434,10 +421,13 @@ export class BrowserBridge {
       ws.close(1013, 'Too many connections')
       return
     }
+    const origin = String(req.headers.origin || '')
+    const chromeMatch = CHROME_EXTENSION_ORIGIN.exec(origin)
     const state: ClientState = {
       ws,
       ready: false,
-      firefox: String(req.headers.origin || '') !== EXTENSION_ORIGIN,
+      firefox: !chromeMatch,
+      extensionId: chromeMatch ? chromeMatch[1] : '',
       adds: [],
       messages: [],
       hello: setTimeout(() => {
@@ -514,7 +504,8 @@ export class BrowserBridge {
       const declaredId = cleanText(message.extensionId, 128)
       const invalidIdentity = state.firefox
         ? declaredBrowser !== 'firefox' || declaredId !== FIREFOX_EXTENSION_ID
-        : declaredBrowser === 'firefox' || (declaredId !== '' && declaredId !== EXTENSION_ID)
+        : declaredBrowser === 'firefox' ||
+          (declaredId !== '' && declaredId !== state.extensionId)
       if (invalidIdentity) {
         this.respond(state.ws, {
           type: 'error',
