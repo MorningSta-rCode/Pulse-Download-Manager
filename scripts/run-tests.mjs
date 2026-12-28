@@ -16,7 +16,12 @@ let exitCode = 1
 try {
   exitCode = run([join(root, 'node_modules/typescript/bin/tsc'), '-p', 'tsconfig.test.json'])
   if (exitCode === 0) {
-    exitCode = run(['--test', join(outDir, 'tests/pulse-sync.test.js'), join(outDir, 'tests/net-guard.test.js')])
+    exitCode = run([
+      '--test',
+      join(outDir, 'tests/pulse-sync.test.js'),
+      join(outDir, 'tests/net-guard.test.js'),
+      join(outDir, 'tests/share-security.test.js')
+    ])
   }
 } finally {
   rmSync(outDir, { recursive: true, force: true })

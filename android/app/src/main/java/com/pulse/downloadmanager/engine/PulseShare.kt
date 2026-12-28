@@ -50,6 +50,7 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLSession
 import javax.net.ssl.X509TrustManager
 
 data class ShareDevice(
@@ -184,17 +185,58 @@ object PulseShare {
         @Volatile var canceled: Boolean = false
     )
 
+    private val pinnedTlsCerts = ConcurrentHashMap<String, String>()
+
+    private fun isLanPeerIp(raw: String): Boolean {
+        val clean = raw.trim().removePrefix("[").removeSuffix("]").substringBefore('%')
+        if (clean.isBlank()) return false
+        val addr = runCatching { InetAddress.getByName(clean) }.getOrNull() ?: return false
+        if (addr.isLoopbackAddress || addr.isAnyLocalAddress || addr.isMulticastAddress) return false
+        if (addr is Inet4Address) {
+            val b = addr.address
+            val o1 = b[0].toInt() and 0xFF
+            val o2 = b[1].toInt() and 0xFF
+            val o3 = b[2].toInt() and 0xFF
+            val o4 = b[3].toInt() and 0xFF
+            if (o1 == 10) return true
+            if (o1 == 172 && o2 in 16..31) return true
+            if (o1 == 192 && o2 == 168) return true
+            if (o1 == 100 && o2 in 64..127) return true
+            if (o1 == 169 && o2 == 254) return !(o3 == 169 && o4 == 254)
+            return false
+        }
+        val first = ((addr.address[0].toInt() and 0xFF) shl 8) or (addr.address[1].toInt() and 0xFF)
+        return (first and 0xFFC0) == 0xFE80 || (first and 0xFE00) == 0xFC00
+    }
+
+    private fun validSharePort(port: Int): Boolean = port in 1024..65535
+
+    private fun pinOrVerifyPeerCert(hostname: String, session: SSLSession): Boolean {
+        if (!isLanPeerIp(hostname)) return false
+        val cert = session.peerCertificates.firstOrNull() as? X509Certificate ?: return false
+        if (runCatching { cert.checkValidity() }.isFailure) return false
+        val digest = MessageDigest.getInstance("SHA-256").digest(cert.encoded)
+            .joinToString("") { "%02x".format(it) }
+        val port = if (session.peerPort in 1..65535) session.peerPort else PORT
+        val key = "$hostname:$port"
+        val previous = pinnedTlsCerts.putIfAbsent(key, digest)
+        return previous == null || previous == digest
+    }
+
     private val trustAllClient: OkHttpClient by lazy {
         val trustManager = object : X509TrustManager {
             override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
-            override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
+            override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {
+                require(!chain.isNullOrEmpty()) { "Missing peer certificate" }
+                chain[0].checkValidity()
+            }
             override fun getAcceptedIssuers(): Array<X509Certificate> = arrayOf()
         }
         val sslContext = SSLContext.getInstance("TLS")
         sslContext.init(null, arrayOf(trustManager), SecureRandom())
         OkHttpClient.Builder()
             .sslSocketFactory(sslContext.socketFactory, trustManager)
-            .hostnameVerifier { _, _ -> true }
+            .hostnameVerifier { hostname, session -> pinOrVerifyPeerCert(hostname, session) }
             .connectTimeout(5, java.util.concurrent.TimeUnit.SECONDS)
             .readTimeout(130, java.util.concurrent.TimeUnit.SECONDS)
             .writeTimeout(180, java.util.concurrent.TimeUnit.SECONDS)
@@ -397,7 +439,7 @@ object PulseShare {
 
     private fun upsertDevice(info: JSONObject, ip: String): ShareDevice? {
         val fp = info.optString("fingerprint")
-        if (fp.isBlank() || fp == fingerprint || ip.isBlank()) return null
+        if (fp.isBlank() || fp == fingerprint || !isLanPeerIp(ip)) return null
         val device = ShareDevice(
             id = "$fp@$ip",
             alias = info.optString("alias").trim().ifBlank { "Unknown device" }.take(60),
@@ -405,7 +447,7 @@ object PulseShare {
             deviceType = info.optString("deviceType").ifBlank { null },
             fingerprint = fp,
             ip = ip,
-            port = info.optInt("port", PORT),
+            port = info.optInt("port", PORT).let { if (validSharePort(it)) it else PORT },
             protocol = if (info.optString("protocol") == "https") "https" else "http",
             lastSeen = System.currentTimeMillis()
         )
@@ -539,9 +581,11 @@ object PulseShare {
             val fp = info.optString("fingerprint")
             if (fp.isBlank() || fp == fingerprint) continue
             val senderIp = packet.address?.hostAddress ?: continue
+            if (!isLanPeerIp(senderIp)) continue
             upsertDevice(info, senderIp)
             if (info.optBoolean("announce", false)) {
                 val port = info.optInt("port", PORT)
+                if (!validSharePort(port)) continue
                 val protocol = if (info.optString("protocol") == "https") "https" else "http"
                 scope.launch { httpRegisterTo(senderIp, port, protocol) }
                 runCatching {
@@ -570,7 +614,7 @@ object PulseShare {
     suspend fun probeIp(ipRaw: String): Boolean = withContext(Dispatchers.IO) {
         val ip = ipRaw.trim().removePrefix("http://").removePrefix("https://")
             .split(':', '/')[0].trim()
-        if (ip.isBlank() || !ip.matches(Regex("[A-Za-z0-9.\\-]+"))) return@withContext false
+        if (ip.isBlank() || !ip.matches(Regex("[A-Za-z0-9.:\\-]+")) || !isLanPeerIp(ip)) return@withContext false
         try {
             val body = RequestBody.create("application/json".toMediaType(), infoJson().toString())
             val request = Request.Builder()
@@ -914,6 +958,7 @@ object PulseShare {
     suspend fun sendFiles(deviceId: String, uris: List<Uri>) {
         val ctx = appContext ?: throw IOException("Share service is not started")
         val device = devices[deviceId] ?: throw IOException("Device is no longer nearby")
+        if (!isLanPeerIp(device.ip) || !validSharePort(device.port)) throw IOException("Invalid LAN peer address")
         if (uris.isEmpty()) throw IOException("Choose at least one file")
 
         data class Outgoing(val uri: Uri, val meta: ShareFileMeta)
