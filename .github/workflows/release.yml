@@ -184,8 +184,18 @@ jobs:
           VERSION=$(python3 -c "import json; print(json.load(open('../package.json'))['version'])")
           ./gradlew assembleRelease --no-daemon -PappVersion="$VERSION"
           mkdir -p ../dist
-          cp app/build/outputs/apk/release/app-release.apk "../dist/Pulse-$VERSION-android.apk"
-          ls -lh "../dist/Pulse-$VERSION-android.apk"
+          if [ -f app/build/outputs/apk/release/app-universal-release.apk ]; then
+            cp app/build/outputs/apk/release/app-universal-release.apk "../dist/Pulse-$VERSION-android.apk"
+          else
+            cp app/build/outputs/apk/release/app-release.apk "../dist/Pulse-$VERSION-android.apk"
+          fi
+          for abi in arm64-v8a x86_64; do
+            src="app/build/outputs/apk/release/app-${abi}-release.apk"
+            if [ -f "$src" ]; then
+              cp "$src" "../dist/Pulse-$VERSION-android-${abi}.apk"
+            fi
+          done
+          ls -lh ../dist/Pulse-*.apk
 
       - name: Verify Android APK
         run: |
@@ -196,7 +206,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: pulse-android
-          path: dist/Pulse-*-android.apk
+          path: dist/Pulse-*-android*.apk
           if-no-files-found: error
 
   build-linux:
