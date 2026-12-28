@@ -259,14 +259,42 @@ export function AppProvider({ children }: { children: ReactNode }): React.JSX.El
 
   useEffect(() => {
     let cancelled = false
-    const upsert = (task: DownloadTask): void => {
+    const pendingTasks = new Map<string, DownloadTask>()
+    const pendingRemovals = new Set<string>()
+    let rafId: number | null = null
+
+    const flushTasks = (): void => {
+      rafId = null
+      if (cancelled || (pendingTasks.size === 0 && pendingRemovals.size === 0)) return
+      const updates = new Map(pendingTasks)
+      const removals = new Set(pendingRemovals)
+      pendingTasks.clear()
+      pendingRemovals.clear()
       setTasks((prev) => {
-        const index = prev.findIndex((x) => x.id === task.id)
-        if (index === -1) return [task, ...prev]
-        const next = prev.slice()
-        next[index] = task
-        return next
+        let next = removals.size ? prev.filter((x) => !removals.has(x.id)) : prev
+        if (updates.size === 0) return next
+        const indexById = new Map<string, number>()
+        for (let i = 0; i < next.length; i++) indexById.set(next[i].id, i)
+        if (next === prev) next = prev.slice()
+        const prepended: DownloadTask[] = []
+        for (const [id, task] of updates) {
+          const idx = indexById.get(id)
+          if (idx === undefined) prepended.push(task)
+          else next[idx] = task
+        }
+        return prepended.length ? [...prepended, ...next] : next
       })
+    }
+
+    const scheduleFlush = (): void => {
+      if (rafId !== null) return
+      rafId = window.requestAnimationFrame(flushTasks)
+    }
+
+    const upsert = (task: DownloadTask): void => {
+      pendingRemovals.delete(task.id)
+      pendingTasks.set(task.id, task)
+      scheduleFlush()
     }
 
     const handleEvent = (event: MainEvent): void => {
@@ -277,7 +305,9 @@ export function AppProvider({ children }: { children: ReactNode }): React.JSX.El
           upsert(event.task)
           break
         case 'task:remove':
-          setTasks((prev) => prev.filter((x) => x.id !== event.id))
+          pendingTasks.delete(event.id)
+          pendingRemovals.add(event.id)
+          scheduleFlush()
           setSelectedId((current) => (current === event.id ? null : current))
           break
         case 'stats':
@@ -362,6 +392,7 @@ export function AppProvider({ children }: { children: ReactNode }): React.JSX.El
       })
     return () => {
       cancelled = true
+      if (rafId !== null) window.cancelAnimationFrame(rafId)
       unsubscribe()
     }
   }, [openAdd, pushToast])
@@ -505,64 +536,115 @@ export function AppProvider({ children }: { children: ReactNode }): React.JSX.El
     })
   }, [])
 
-  const value: AppContextValue = {
-    ready,
-    loadError,
-    tasks,
-    settings,
-    stats,
-    browser,
-    shareState,
-    adapters,
-    refreshAdapters,
-    system,
-    lang,
-    t,
-    dir,
-    view,
-    setView,
-    query,
-    setQuery,
-    sort,
-    setSort,
-    selectedId,
-    setSelectedId,
-    selected,
-    addOpen,
-    addInitial,
-    openAdd,
-    closeAdd,
-    settingsOpen,
-    setSettingsOpen,
-    queueFilter,
-    setQueueFilter,
-    queuesOpen,
-    setQueuesOpen,
-    toasts,
-    pushToast,
-    dismissToast,
-    maximized,
-    refreshTools,
-    patchSettings,
-    shutdownAt,
-    cancelShutdown,
-    updateInfo,
-    updatePhase,
-    updateProgress,
-    updateError,
-    updatePath,
-    updateOpen,
-    setUpdateOpen,
-    checkUpdates,
-    downloadUpdate,
-    installUpdate,
-    revealUpdate,
-    newLinkId,
-    openNewLink,
-    closeNewLink,
-    pendingSyncTaskId,
-    setPendingSyncTaskId
-  }
+  const value = useMemo<AppContextValue>(
+    () => ({
+      ready,
+      loadError,
+      tasks,
+      settings,
+      stats,
+      browser,
+      shareState,
+      adapters,
+      refreshAdapters,
+      system,
+      lang,
+      t,
+      dir,
+      view,
+      setView,
+      query,
+      setQuery,
+      sort,
+      setSort,
+      selectedId,
+      setSelectedId,
+      selected,
+      addOpen,
+      addInitial,
+      openAdd,
+      closeAdd,
+      settingsOpen,
+      setSettingsOpen,
+      queueFilter,
+      setQueueFilter,
+      queuesOpen,
+      setQueuesOpen,
+      toasts,
+      pushToast,
+      dismissToast,
+      maximized,
+      refreshTools,
+      patchSettings,
+      shutdownAt,
+      cancelShutdown,
+      updateInfo,
+      updatePhase,
+      updateProgress,
+      updateError,
+      updatePath,
+      updateOpen,
+      setUpdateOpen,
+      checkUpdates,
+      downloadUpdate,
+      installUpdate,
+      revealUpdate,
+      newLinkId,
+      openNewLink,
+      closeNewLink,
+      pendingSyncTaskId,
+      setPendingSyncTaskId
+    }),
+    [
+      ready,
+      loadError,
+      tasks,
+      settings,
+      stats,
+      browser,
+      shareState,
+      adapters,
+      refreshAdapters,
+      system,
+      lang,
+      t,
+      dir,
+      view,
+      query,
+      sort,
+      selectedId,
+      selected,
+      addOpen,
+      addInitial,
+      openAdd,
+      closeAdd,
+      settingsOpen,
+      queueFilter,
+      queuesOpen,
+      toasts,
+      pushToast,
+      dismissToast,
+      maximized,
+      refreshTools,
+      patchSettings,
+      shutdownAt,
+      cancelShutdown,
+      updateInfo,
+      updatePhase,
+      updateProgress,
+      updateError,
+      updatePath,
+      updateOpen,
+      checkUpdates,
+      downloadUpdate,
+      installUpdate,
+      revealUpdate,
+      newLinkId,
+      openNewLink,
+      closeNewLink,
+      pendingSyncTaskId
+    ]
+  )
 
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>
 }
