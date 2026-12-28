@@ -12,7 +12,7 @@ import {
 } from 'lucide-react'
 import type { BrowserPromptAction, DownloadTask, Settings } from '@shared/types'
 import { DEFAULT_QUEUE_ID } from '@shared/queues'
-import { dictionaries, type Dict, type Lang } from '../i18n'
+import { getDict, loadDict, type Dict, type Lang } from '../i18n'
 import { queueCopy } from '../queueI18n'
 import { cleanIpcError, cn, hostOf } from '../lib/format'
 import { applyTheme } from '../theme'
@@ -118,8 +118,18 @@ export function BrowserPromptWindow(): React.JSX.Element | null {
     }
   }, [])
 
+  const [, setDictRevision] = useState(0)
   const lang: Lang = settings?.language ?? 'en'
-  const t: Dict = dictionaries[lang] ?? dictionaries.en
+  useEffect(() => {
+    let active = true
+    void loadDict(lang).then(() => {
+      if (active) setDictRevision((v) => v + 1)
+    })
+    return () => {
+      active = false
+    }
+  }, [lang])
+  const t: Dict = getDict(lang)
   const q = queueCopy[lang] ?? queueCopy.en
   const dir = lang === 'fa' ? 'rtl' : 'ltr'
   const queues = settings?.queues?.length ? settings.queues : []
