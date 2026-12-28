@@ -6,7 +6,7 @@ import { currentProxy, fetchFromAdapter, proxiedFetch } from '../proxy'
 import { selectedNetworkAdapters } from '../network'
 import { markSparse } from '../sparseFile'
 import { syncHandle, writeAll } from './httpErrors'
-import { writeFileAtomic } from './httpValidation'
+import { WRITE_COALESCE_BYTES, WRITE_COALESCE_MS, writeFileAtomic } from './httpValidation'
 import { pulseSyncValidatorsMatch } from '@shared/pulseSync'
 import {
   GlobalThrottle,
@@ -459,6 +459,7 @@ export class HttpEngine {
       linkExpired: false
     })
 
+    const flushedPositions = state.segments.map((s) => s.position)
     const recompute = (): void => {
       state.downloaded = state.segments.reduce(
         (acc, s) => acc + Math.max(0, s.position - s.start),
@@ -467,14 +468,27 @@ export class HttpEngine {
     }
 
     let persistChain: Promise<void> = Promise.resolve()
-    const persist = (): Promise<void> => {
+    const persist = (opts?: { syncData?: boolean }): Promise<void> => {
       persistChain = persistChain
         .then(async () => {
           recompute()
-          state.savedAt = Date.now()
-          const snapshot = JSON.stringify(state)
+          const persistedSegments = state.segments.map((s, i) => ({
+            start: s.start,
+            end: s.end,
+            position: Math.max(s.start, Math.min(s.end, flushedPositions[i] ?? s.position))
+          }))
+          const persistedDownloaded = persistedSegments.reduce(
+            (acc, s) => acc + Math.max(0, s.position - s.start),
+            0
+          )
+          const snapshot = JSON.stringify({
+            ...state,
+            segments: persistedSegments,
+            downloaded: persistedDownloaded,
+            savedAt: Date.now()
+          })
           try {
-            if (!handleClosed) await syncHandle(handleFs)
+            if (opts?.syncData && !handleClosed) await syncHandle(handleFs)
             await writeFileAtomic(metaPath, snapshot)
           } catch {
             /* keep previous meta file intact if sync/atomic rename fails */
@@ -545,6 +559,7 @@ export class HttpEngine {
           if (res.status === 200 && !state.resumable && seg.position > seg.start) {
             // Non-resumable server restarted from byte 0; rewind so we never splice bytes mid-file.
             seg.position = seg.start
+            flushedPositions[index] = seg.start
           } else if (res.status === 200 && seg.position > 0) {
             await res.body?.cancel().catch(() => undefined)
             throw new Error('RANGE_UNSUPPORTED')
@@ -556,20 +571,53 @@ export class HttpEngine {
           }
 
           reader = res.body.getReader()
-          while (true) {
-            if (signal.aborted) return
-            const { done, value } = await reader.read()
-            if (done) break
-            if (!value || !value.byteLength) continue
-            const remain = seg.end - seg.position
-            if (remain <= 0) break
-            const len = Math.min(value.byteLength, remain)
-            const buf = Buffer.from(value.buffer, value.byteOffset, len)
-            await writeAll(handleFs, buf, seg.position)
-            seg.position += len
-            await this.host.throttle.consume(len, signal)
-            tick()
-            if (len < value.byteLength) break
+          let pendingChunks: Buffer[] = []
+          let pendingBytes = 0
+          let pendingStart = seg.position
+          let lastFlushAt = Date.now()
+          const flushPending = async (): Promise<void> => {
+            if (pendingBytes <= 0) return
+            const batch = pendingChunks.length === 1 ? pendingChunks[0] : Buffer.concat(pendingChunks, pendingBytes)
+            const writeStart = pendingStart
+            const writeLen = pendingBytes
+            pendingChunks = []
+            pendingBytes = 0
+            lastFlushAt = Date.now()
+            await writeAll(handleFs, batch, writeStart)
+            flushedPositions[index] = writeStart + writeLen
+          }
+          try {
+            while (true) {
+              if (signal.aborted) break
+              const { done, value } = await reader.read()
+              if (done) break
+              if (!value || !value.byteLength) continue
+              const remain = seg.end - seg.position
+              if (remain <= 0) break
+              const len = Math.min(value.byteLength, remain)
+              const buf = Buffer.from(value.buffer, value.byteOffset, len)
+              if (pendingBytes === 0) pendingStart = seg.position
+              pendingChunks.push(buf)
+              pendingBytes += len
+              seg.position += len
+              const now = Date.now()
+              if (pendingBytes >= WRITE_COALESCE_BYTES || now - lastFlushAt >= WRITE_COALESCE_MS) {
+                await flushPending()
+              }
+              await this.host.throttle.consume(len, signal)
+              tick()
+              if (len < value.byteLength) break
+            }
+          } finally {
+            if (pendingBytes > 0) {
+              try {
+                await flushPending()
+              } catch (flushErr) {
+                // Rewind logical cursor so resume/retry never skips unflushed bytes.
+                seg.position = flushedPositions[index] ?? seg.start
+                if (!signal.aborted) throw flushErr
+              }
+            }
           }
           attempt = 0
         } catch (err) {
@@ -655,7 +703,7 @@ export class HttpEngine {
         eta: 0
       })
     } catch (err) {
-      await persist()
+      await persist({ syncData: true })
       await closeHandle()
       if (handle.signal.aborted || (err as Error).name === 'AbortError') {
         releaseReservedPath(finalPath)
