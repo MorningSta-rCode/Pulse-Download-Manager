@@ -1,6 +1,9 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync, promises as fs, type Stats } from 'node:fs'
+import { createWriteStream, existsSync, promises as fs, type Stats } from 'node:fs'
 import { isAbsolute, join, resolve as resolvePath } from 'node:path'
+import { Readable } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
+import type { ReadableStream as NodeReadableStream } from 'node:stream/web'
 import { app } from 'electron'
 import type {
   BrowserCookie,
@@ -820,6 +823,9 @@ export class YoutubeEngine {
     const cookieSelection = await this.cookieArgs(task)
     const taskHeaders = { ...(task.headers || {}) }
     if (cookieSelection.fromJar) delete taskHeaders.Cookie
+    const concurrentFragments = String(
+      Math.max(4, Math.min(16, Math.round(task.maxConnections || settings.connections || 4)))
+    )
     const args = [
       ...bin.prefix,
       '--no-warnings',
@@ -833,7 +839,7 @@ export class YoutubeEngine {
       '--fragment-retries',
       '10',
       '--concurrent-fragments',
-      '4',
+      concurrentFragments,
       '--socket-timeout',
       '20',
       '--progress-template',
@@ -1187,12 +1193,22 @@ export class YoutubeEngine {
     const url = `https://github.com/yt-dlp/yt-dlp/releases/latest/download/${asset}`
     try {
       const res = await proxiedFetch(url, { redirect: 'follow' })
-      if (!res.ok) return { ok: false, message: `Download failed: HTTP ${res.status}` }
-      const buf = Buffer.from(await res.arrayBuffer())
-      if (buf.length < 1_000_000) {
+      if (!res.ok) {
+        await res.body?.cancel().catch(() => undefined)
+        return { ok: false, message: `Download failed: HTTP ${res.status}` }
+      }
+      if (!res.body) {
+        return { ok: false, message: 'Download failed: empty response body.' }
+      }
+      await pipeline(
+        Readable.fromWeb(res.body as unknown as NodeReadableStream<Uint8Array>),
+        createWriteStream(temp)
+      )
+      const stat = await fs.stat(temp)
+      if (stat.size < 1_000_000) {
+        await fs.rm(temp, { force: true }).catch(() => undefined)
         return { ok: false, message: 'Downloaded file looks corrupted. Try again later.' }
       }
-      await fs.writeFile(temp, buf)
       if (process.platform !== 'win32') await fs.chmod(temp, 0o755)
       // Replace the previous binary only after the download is complete.
       await fs.rename(temp, target)
