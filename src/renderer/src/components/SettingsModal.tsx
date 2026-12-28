@@ -27,7 +27,7 @@ import {
 import type { OrganizeRule, Settings, YtdlpUpdateInfo } from '@shared/types'
 import { parseProxy, proxyEndpoint } from '@shared/proxy'
 import { useApp } from '../state'
-import { dictionaries } from '../i18n'
+import { loadDict } from '../i18n'
 import { Modal } from './Modal'
 import { DonationCard } from './DonationCard'
 import { Logo, Toggle } from './primitives'
@@ -140,7 +140,7 @@ export function SettingsModal(): React.JSX.Element {
       return
     }
     patchSettings({ ...draft, proxy: proxy.proxy?.url ?? '' })
-    pushToast('success', dictionaries[merged.language].toast.settingsSaved)
+    void loadDict(merged.language).then((d) => pushToast('success', d.toast.settingsSaved))
     setSettingsOpen(false)
   }
 

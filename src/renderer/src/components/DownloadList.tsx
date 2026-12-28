@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowDownUp,
   CalendarClock,
@@ -18,7 +18,8 @@ import {
   Trash,
   X
 } from 'lucide-react'
-import type { DownloadTask } from '@shared/types'
+import type { DownloadQueue, DownloadTask } from '@shared/types'
+import type { Dict, Lang } from '../i18n'
 import { DEFAULT_QUEUE_ID, resolveQueueId } from '@shared/queues'
 import { useApp, type SortId, type ViewId } from '../state'
 import { queueCopy } from '../queueI18n'
@@ -69,6 +70,7 @@ export function DownloadList(): React.JSX.Element {
     selectedId,
     pushToast,
     openAdd,
+    openNewLink,
     stats,
     settings,
     lang,
@@ -81,7 +83,7 @@ export function DownloadList(): React.JSX.Element {
   const [deleteFile, setDeleteFile] = useState(false)
   const [selectMode, setSelectMode] = useState(false)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
-  const [lastAnchorId, setLastAnchorId] = useState<string | null>(null)
+  const lastAnchorRef = useRef<string | null>(null)
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -148,28 +150,33 @@ export function DownloadList(): React.JSX.Element {
     setSelectedIds((prev) => (prev.size ? new Set() : prev))
   }, [view, query, queueFilter])
 
-  const toggleSelected = (id: string, shiftKey = false): void => {
-    if (shiftKey && lastAnchorId) {
-      const a = filtered.findIndex((t) => t.id === lastAnchorId)
-      const b = filtered.findIndex((t) => t.id === id)
+  const filteredRef = useRef(filtered)
+  filteredRef.current = filtered
+
+  const toggleSelected = useCallback((id: string, shiftKey = false): void => {
+    const visible = filteredRef.current
+    const anchor = lastAnchorRef.current
+    if (shiftKey && anchor) {
+      const a = visible.findIndex((t) => t.id === anchor)
+      const b = visible.findIndex((t) => t.id === id)
       if (a !== -1 && b !== -1) {
         const [lo, hi] = a <= b ? [a, b] : [b, a]
         setSelectedIds((prev) => {
           const next = new Set(prev)
-          for (let i = lo; i <= hi; i++) next.add(filtered[i].id)
+          for (let i = lo; i <= hi; i++) next.add(visible[i].id)
           return next
         })
         return
       }
     }
-    setLastAnchorId(id)
+    lastAnchorRef.current = id
     setSelectedIds((prev) => {
       const next = new Set(prev)
       if (next.has(id)) next.delete(id)
       else next.add(id)
       return next
     })
-  }
+  }, [])
 
   // Keyboard shortcuts: Ctrl/Cmd+A selects all visible downloads; Escape clears selection.
   useEffect(() => {
@@ -211,6 +218,30 @@ export function DownloadList(): React.JSX.Element {
     if (!queue) return copy.defaultQueue
     return queue.id === DEFAULT_QUEUE_ID ? copy.defaultQueue : queue.name || copy.defaultQueue
   }
+
+  const handleRowSelect = useCallback(
+    (task: DownloadTask, e: React.MouseEvent<HTMLButtonElement>): void => {
+      if (e.ctrlKey || e.metaKey || e.shiftKey) {
+        if (!selectMode) setSelectMode(true)
+        toggleSelected(task.id, e.shiftKey)
+        return
+      }
+      setSelectedId(task.id)
+    },
+    [selectMode, setSelectedId, toggleSelected]
+  )
+
+  const handleRowToggle = useCallback(
+    (task: DownloadTask, e?: React.MouseEvent<HTMLButtonElement>): void => {
+      toggleSelected(task.id, e?.shiftKey === true)
+    },
+    [toggleSelected]
+  )
+
+  const handleRowRemove = useCallback((task: DownloadTask): void => {
+    setRemoveState({ ids: [task.id], name: task.name })
+    setDeleteFile(false)
+  }, [])
 
   const pauseAll = async (): Promise<void> => {
     const count = await window.pulse.pauseAll()
@@ -515,19 +546,13 @@ export function DownloadList(): React.JSX.Element {
                 checked={selectedIds.has(task.id)}
                 selectMode={selectMode}
                 queueName={queueNameFor(resolveQueueId(settings.queues, task.queueId))}
-                onSelect={(e) => {
-                  if (e.ctrlKey || e.metaKey || e.shiftKey) {
-                    if (!selectMode) setSelectMode(true)
-                    toggleSelected(task.id, e.shiftKey)
-                    return
-                  }
-                  setSelectedId(task.id)
-                }}
-                onToggle={(e) => toggleSelected(task.id, e?.shiftKey === true)}
-                onRemove={() => {
-                  setRemoveState({ ids: [task.id], name: task.name })
-                  setDeleteFile(false)
-                }}
+                queues={settings.queues}
+                lang={lang}
+                t={t}
+                openNewLink={openNewLink}
+                onSelect={handleRowSelect}
+                onToggle={handleRowToggle}
+                onRemove={handleRowRemove}
                 onToast={pushToast}
               />
             ))}
@@ -610,12 +635,16 @@ export function DownloadList(): React.JSX.Element {
   )
 }
 
-function TaskRow({
+const TaskRow = memo(function TaskRow({
   task,
   selected,
   checked,
   selectMode,
   queueName,
+  queues,
+  lang,
+  t,
+  openNewLink,
   onSelect,
   onToggle,
   onRemove,
@@ -626,12 +655,15 @@ function TaskRow({
   checked: boolean
   selectMode: boolean
   queueName: string
-  onSelect: (e: React.MouseEvent<HTMLButtonElement>) => void
-  onToggle: (e?: React.MouseEvent<HTMLButtonElement>) => void
-  onRemove: () => void
+  queues: DownloadQueue[]
+  lang: Lang
+  t: Dict
+  openNewLink: (id: string) => void
+  onSelect: (task: DownloadTask, e: React.MouseEvent<HTMLButtonElement>) => void
+  onToggle: (task: DownloadTask, e?: React.MouseEvent<HTMLButtonElement>) => void
+  onRemove: (task: DownloadTask) => void
   onToast: (level: 'info' | 'success' | 'error', message: string) => void
 }): React.JSX.Element {
-  const { t, lang, openNewLink, settings } = useApp()
   const percent = percentOf(task)
   const active = task.status === 'downloading'
   const uploading = isUploading(task)
@@ -647,7 +679,7 @@ function TaskRow({
       : t.status[task.status]
 
   const metaParts: string[] = []
-  const resolvedQueue = resolveQueueId(settings.queues, task.queueId)
+  const resolvedQueue = resolveQueueId(queues, task.queueId)
   if (resolvedQueue !== DEFAULT_QUEUE_ID) metaParts.push(queueName)
   if (task.kind === 'youtube') {
     if (task.youtube?.quality) metaParts.push(task.youtube.quality)
@@ -701,7 +733,7 @@ function TaskRow({
         {selectMode ? (
           <button
             type="button"
-            onClick={(e) => onToggle(e)}
+            onClick={(e) => onToggle(task, e)}
             aria-pressed={checked}
             aria-label={task.name}
             className={cn(
@@ -717,7 +749,7 @@ function TaskRow({
 
         <button
           type="button"
-          onClick={(e) => (selectMode ? onToggle(e) : onSelect(e))}
+          onClick={(e) => (selectMode ? onToggle(task, e) : onSelect(task, e))}
           onDoubleClick={() => {
             if (!selectMode && completed) void window.pulse.openTask(task.id)
           }}
@@ -873,7 +905,7 @@ function TaskRow({
             aria-label={t.row.remove}
             onClick={(e) => {
               e.stopPropagation()
-              onRemove()
+              onRemove(task)
             }}
           >
             <X size={15} />
@@ -882,7 +914,7 @@ function TaskRow({
       </div>
     </div>
   )
-}
+})
 
 function EmptyState({
   filtered,

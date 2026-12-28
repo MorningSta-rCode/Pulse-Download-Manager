@@ -21,7 +21,7 @@ import type {
 } from '@shared/types'
 import { DEFAULT_QUEUE_ID, makeDefaultQueue } from '@shared/queues'
 import type { Lang } from './i18n'
-import { dictionaries, type Dict } from './i18n'
+import { getDict, loadDict, type Dict } from './i18n'
 import { cleanIpcError } from './lib/format'
 import { applyTheme } from './theme'
 
@@ -214,6 +214,7 @@ export function AppProvider({ children }: { children: ReactNode }): React.JSX.El
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
   const langRef = useRef<Lang>(settings.language)
   langRef.current = settings.language
+  const [, setDictRevision] = useState(0)
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((x) => x.id !== id))
@@ -334,15 +335,17 @@ export function AppProvider({ children }: { children: ReactNode }): React.JSX.El
         case 'update:progress':
           setUpdateProgress({ received: event.received, total: event.total })
           break
-        case 'clipboard:url':
-          pushToast('info', dictionaries[langRef.current].toast.clipboard, {
+        case 'clipboard:url': {
+          const dictionary = getDict(langRef.current)
+          pushToast('info', dictionary.toast.clipboard, {
             ttl: 9000,
-            actionLabel: dictionaries[langRef.current].toast.addThis,
+            actionLabel: dictionary.toast.addThis,
             action: () => openAdd({ url: event.url, tab: /^magnet:/i.test(event.url) ? 'torrent' : undefined })
           })
           break
+        }
         case 'clipboard:batch': {
-          const dictionary = dictionaries[langRef.current]
+          const dictionary = getDict(langRef.current)
           pushToast(
             'info',
             dictionary.toast.clipboardBatch.replace('{count}', String(event.urls.length)),
@@ -373,7 +376,8 @@ export function AppProvider({ children }: { children: ReactNode }): React.JSX.El
     const unsubscribe = window.pulse.subscribe(handleEvent)
     window.pulse
       .snapshot()
-      .then((snap) => {
+      .then(async (snap) => {
+        await loadDict(snap.settings.language).catch(() => undefined)
         if (cancelled) return
         setTasks(snap.tasks)
         setSettings(snap.settings)
@@ -398,7 +402,16 @@ export function AppProvider({ children }: { children: ReactNode }): React.JSX.El
   }, [openAdd, pushToast])
 
   const lang = settings.language
-  const t = dictionaries[lang] ?? dictionaries.en
+  useEffect(() => {
+    let active = true
+    void loadDict(lang).then(() => {
+      if (active) setDictRevision((v) => v + 1)
+    })
+    return () => {
+      active = false
+    }
+  }, [lang])
+  const t = getDict(lang)
   const dir = lang === 'fa' ? 'rtl' : 'ltr'
 
   const checkUpdates = useCallback(
