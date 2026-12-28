@@ -12,6 +12,7 @@ import {
   Network,
   Pause,
   Play,
+  RefreshCw,
   ShieldCheck,
   Users,
   X,
@@ -34,9 +35,12 @@ import {
   percentOf
 } from '../lib/format'
 import { KindIcon, ProgressBar, Ring, StatusPill } from './primitives'
+import { shareCopy } from '../shareI18n'
 
 export function DetailPanel(): React.JSX.Element {
-  const { t, selected, lang, setSelectedId, pushToast, openNewLink } = useApp()
+  const { t, selected, lang, setSelectedId, pushToast, openNewLink, setPendingSyncTaskId, setView } =
+    useApp()
+  const syncCopy = shareCopy[lang] ?? shareCopy.en
   const [trackerDraft, setTrackerDraft] = useState('')
   const [selectedTorrentFiles, setSelectedTorrentFiles] = useState<number[]>([])
   const [scheduleAt, setScheduleAt] = useState('')
@@ -230,6 +234,20 @@ export function DetailPanel(): React.JSX.Element {
               </button>
             ) : null}
           </div>
+
+          {task.kind === 'http' && task.status !== 'completed' ? (
+            <button
+              type="button"
+              onClick={() => {
+                setPendingSyncTaskId(task.id)
+                setView('share')
+              }}
+              className="btn btn-soft mt-2 h-8 w-full text-[10.5px]"
+            >
+              <RefreshCw size={13} />
+              {syncCopy.syncContinue}
+            </button>
+          ) : null}
 
           {task.status !== 'completed' ? <div className="mt-3 rounded-xl border border-line/70 bg-elev/25 p-3">
             <div className="flex items-center gap-1.5 text-[11px] font-semibold">

@@ -1,6 +1,6 @@
 import { BrowserWindow, app, clipboard, dialog, ipcMain, shell } from 'electron'
-import { statfs, readFile, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { rm, statfs, readFile, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import type {
   AddDownloadInput,
   AddFtpInput,
@@ -453,6 +453,23 @@ export function registerIpc(
     void share.sendFiles(id, list).catch((err) => {
       manager.toast('error', (err as Error)?.message || String(err))
     })
+  })
+
+  handle(IP.shareSendSync, async (deviceId: unknown, taskId: unknown) => {
+    const id = typeof deviceId === 'string' ? deviceId : ''
+    const downloadId = typeof taskId === 'string' ? taskId : ''
+    if (!id || !downloadId) throw new Error('Choose a device and a download to continue.')
+    const bundle = await manager.preparePulseSyncBundle(
+      downloadId,
+      join(app.getPath('userData'), 'pulse-sync-out')
+    )
+    const bundleDir = dirname(bundle.path)
+    void share
+      .sendFiles(id, [bundle.path], { cleanupPaths: [bundleDir] })
+      .catch(async (err) => {
+        await rm(bundleDir, { recursive: true, force: true }).catch(() => undefined)
+        manager.toast('error', (err as Error)?.message || String(err))
+      })
   })
 
   handleQuiet(IP.shareCancel, (transferId: unknown) => {

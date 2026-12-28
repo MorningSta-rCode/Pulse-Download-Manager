@@ -54,6 +54,16 @@ import { manifestKind } from '@shared/urls'
 import { normalizeQueues, queueWindow, resolveQueueId } from '@shared/queues'
 import { getNyaaFeed } from './nyaa'
 import { getFeedEpisodes } from './podcasts'
+import {
+  createDesktopPulseSyncBundle,
+  readPulseSyncBundle,
+  reconstructPulseSyncPart,
+  type PulseSyncBundleInfo
+} from './sync'
+import {
+  buildDesktopSyncSegments,
+  pulseSyncValidatorsMatch
+} from '@shared/pulseSync'
 
 const RUNTIME_COPY = {
   en: { quotaReached: 'Monthly download quota reached. Downloads are paused until the next month.', organizeFailed: 'Could not organize completed file: {error}', movedToCategory: 'Completed file moved to {category}.', shutdownArmed: 'Pulse will shut down the computer when all downloads finish.', shutdownTitle: 'All downloads finished', shutdownSoon: 'The computer will shut down in 60 seconds. Open Pulse to cancel.', shutdownCanceledNewDownload: 'Shutdown canceled because a new download was added.', shutdownFailed: 'Could not shut down the computer: {error}' },
@@ -1334,6 +1344,10 @@ export class DownloadManager implements EngineHost {
   async resume(id: string): Promise<void> {
     const task = this.tasks.get(id)
     if (!task) return
+    if (task.syncNeedsFreshLink) {
+      this.toast('error', 'This Pulse Sync download needs a fresh link before it can resume.')
+      return
+    }
     if (!RESUMABLE.includes(task.status) && task.status !== 'scheduled') return
     // Pressing resume on a scheduled download starts it now and drops the timer.
     delete task.scheduledAt
@@ -1357,7 +1371,7 @@ export class DownloadManager implements EngineHost {
     let count = 0
     for (const id of ids) {
       const task = this.tasks.get(id)
-      if (!task || !RESUMABLE.includes(task.status)) continue
+      if (!task || !RESUMABLE.includes(task.status) || task.syncNeedsFreshLink) continue
       delete task.scheduledAt
       this.queueHold.delete(id)
       this.quotaHeld.delete(id)
@@ -1424,6 +1438,7 @@ export class DownloadManager implements EngineHost {
     for (const id of new Set(ids)) {
       const task = this.tasks.get(id)
       if (!task) continue
+      if (task.syncNeedsFreshLink) continue
       if (!RESUMABLE.includes(task.status) && task.status !== 'queued') continue
       if (this.controllers.has(id)) continue
       delete task.scheduledAt
@@ -1491,6 +1506,7 @@ export class DownloadManager implements EngineHost {
       status: 'queued',
       error: undefined,
       linkExpired: false,
+      syncNeedsFreshLink: false,
       speed: 0,
       eta: 0,
       connections: 0,
@@ -1505,6 +1521,152 @@ export class DownloadManager implements EngineHost {
     this.enforceQueueSchedules()
     this.schedule()
     return { ok: true, restarted }
+  }
+
+
+  /**
+   * Pause a direct HTTP download and snapshot its partial state into a Pulse
+   * Sync bundle for the existing Pulse Share transport. The source task stays
+   * paused on this device; nothing is deleted when the other device accepts.
+   */
+  async preparePulseSyncBundle(taskId: string, stagingDir: string): Promise<PulseSyncBundleInfo> {
+    const task = this.tasks.get(taskId)
+    if (!task) throw new Error('Download not found.')
+    if (task.kind !== 'http') {
+      throw new Error('Only direct HTTP downloads can continue on another device.')
+    }
+    if (task.status === 'completed') throw new Error('This download is already complete.')
+    if (ACTIVE.includes(task.status) || task.status === 'queued' || task.status === 'scheduled') {
+      this.pause(taskId)
+      if (this.controllers.has(taskId)) await this.waitForStop(taskId)
+      if (this.controllers.has(taskId)) {
+        throw new Error('Could not pause this download for Pulse Sync. Pause it first, then retry.')
+      }
+    }
+    if (this.tasks.get(taskId) !== task) throw new Error('Download not found.')
+    return createDesktopPulseSyncBundle(task, stagingDir)
+  }
+
+  /**
+   * Import a Pulse Sync bundle received through Pulse Share. The partial data
+   * is reconstructed into the normal .pulse-part/.pulse-meta state and only
+   * missing ranges are requested. If the origin link expired, changed, or no
+   * longer supports Range, the task is kept paused with its partial data and
+   * the existing fresh-link flow is required before it can resume.
+   */
+  async importPulseSyncBundle(
+    bundlePath: string,
+    peerAlias: string
+  ): Promise<{ task: DownloadTask; blockedReason?: string }> {
+    const { manifest } = await readPulseSyncBundle(bundlePath)
+    const dir = this.store.settings.downloadDir
+    await ensureDir(dir)
+    const finalPath = await uniquePath(dir, sanitizeFileName(manifest.fileName))
+    const fileName = basename(finalPath)
+    const partPath = `${finalPath}.pulse-part`
+    const metaPath = `${finalPath}.pulse-meta`
+
+    let probe: Awaited<ReturnType<HttpEngine['probe']>> | null = null
+    let blockedReason: string | undefined
+    if (manifest.downloadedBytes < manifest.totalSize) {
+      try {
+        probe = await this.http.probe(manifest.url, {}, this.store.settings.userAgent)
+      } catch (err) {
+        blockedReason = `The download link could not be reached (${(err as Error).message}). Add a fresh link to continue without losing the transferred progress.`
+      }
+      if (probe) {
+        if (probe.size > 0 && probe.size !== manifest.totalSize) {
+          blockedReason =
+            'The file on the server changed size since the other device downloaded it. Add a fresh link for the same file to continue safely.'
+        } else if (manifest.downloadedBytes > 0 && !probe.resumable) {
+          blockedReason =
+            'This link no longer supports resume (Range requests). Add a fresh link to continue without losing the transferred progress.'
+        } else if (!pulseSyncValidatorsMatch(manifest, probe)) {
+          blockedReason =
+            'The file on the server changed since the other device downloaded it. Add a fresh link for the same file to continue safely.'
+        }
+      }
+    }
+
+    try {
+      await reconstructPulseSyncPart(bundlePath, partPath)
+      const segments = buildDesktopSyncSegments(
+        manifest.totalSize,
+        manifest.ranges,
+        this.store.settings.connections
+      )
+      const complete = manifest.downloadedBytes >= manifest.totalSize
+      if (complete) {
+        await fs.rename(partPath, finalPath)
+      } else {
+        const meta = {
+          version: 1,
+          finalUrl: probe?.finalUrl || manifest.url,
+          size: manifest.totalSize,
+          etag: probe?.etag || manifest.etag,
+          lastModified: probe?.lastModified || manifest.lastModified,
+          resumable: probe?.resumable ?? true,
+          segments,
+          downloaded: manifest.downloadedBytes,
+          savedAt: Date.now()
+        }
+        await fs.writeFile(metaPath, JSON.stringify(meta), { encoding: 'utf8', flag: 'wx' })
+      }
+
+      const now = Date.now()
+      const task: DownloadTask = {
+        id: randomUUID(),
+        kind: 'http',
+        url: manifest.url,
+        name: fileName,
+        fileName,
+        dir,
+        filePath: finalPath,
+        status: complete ? 'completed' : blockedReason ? 'paused' : 'queued',
+        size: manifest.totalSize,
+        downloaded: manifest.downloadedBytes,
+        speed: 0,
+        eta: 0,
+        connections: 0,
+        createdAt: now,
+        updatedAt: now,
+        completedAt: complete ? now : undefined,
+        error: blockedReason,
+        linkExpired: blockedReason ? true : undefined,
+        syncNeedsFreshLink: blockedReason ? true : undefined,
+        syncImported: complete ? undefined : true,
+        resumable: probe?.resumable ?? true,
+        segments: complete ? undefined : segments,
+        category: categoryFor(fileName),
+        order: this.nextOrder(),
+        priority: 0,
+        queueId: resolveQueueId(this.queues(), this.store.settings.defaultQueueId)
+      }
+      this.tasks.set(task.id, task)
+      this.lastDownloaded.set(task.id, task.downloaded)
+      this.lastUploaded.set(task.id, 0)
+      this.noteNewDownload()
+      this.emit({ type: 'task:add', task })
+      this.emitStats(true)
+      this.persistSoon()
+      if (!complete && !blockedReason) {
+        this.resumeFlags.add(task.id)
+        this.enforceQueueSchedules()
+        this.schedule()
+      }
+      this.toast(
+        blockedReason ? 'info' : 'success',
+        blockedReason
+          ? `"${fileName}" arrived from ${peerAlias} and is paused until a fresh link is added.`
+          : `"${fileName}" will continue on this device from ${peerAlias}.`
+      )
+      return { task, blockedReason }
+    } catch (err) {
+      await fs.unlink(partPath).catch(() => undefined)
+      await fs.unlink(metaPath).catch(() => undefined)
+      releaseReservedPath(finalPath)
+      throw err
+    }
   }
 
   async cancel(id: string): Promise<void> {

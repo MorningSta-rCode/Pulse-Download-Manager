@@ -268,6 +268,9 @@ async function bootstrap(): Promise<void> {
     downloadsDir: () => join(manager.settings().downloadDir, 'PulseShared'),
     emit: (state) => send({ type: 'share:state', state }),
     notify: (level, message) => manager.toast(level, message),
+    onPulseSyncBundle: async (path, peerAlias) => {
+      await manager.importPulseSyncBundle(path, peerAlias)
+    },
     bringToFront: () => {
       if (mainWindow) {
         if (mainWindow.isMinimized()) mainWindow.restore()

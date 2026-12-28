@@ -45,6 +45,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pulse.downloadmanager.R
+import androidx.core.content.FileProvider
+import com.pulse.downloadmanager.engine.DownloadEngine
 import com.pulse.downloadmanager.engine.PulseShare
 import com.pulse.downloadmanager.engine.ShareTransfer
 import kotlinx.coroutines.CancellationException
@@ -77,6 +79,11 @@ fun ShareScreen() {
     var aliasDraft by remember { mutableStateOf(PulseShare.currentAlias()) }
     var manualIp by remember { mutableStateOf("") }
     var probing by remember { mutableStateOf(false) }
+    var selectedSyncId by remember { mutableStateOf<String?>(null) }
+    var preparingSync by remember { mutableStateOf(false) }
+    val downloadTasks by DownloadEngine.tasks.collectAsState()
+    val syncTasks = downloadTasks.filter { DownloadEngine.canPulseSync(it) }
+    val syncTask = syncTasks.firstOrNull { it.id == selectedSyncId }
 
     val pickFiles = stringResource(R.string.share_pick_first)
     val deviceFound = stringResource(R.string.share_device_found)
@@ -182,6 +189,77 @@ fun ShareScreen() {
         }
 
         PulseGlassCard(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                stringResource(R.string.share_sync_title),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                stringResource(R.string.share_sync_subtitle),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 6.dp)
+            )
+            Text(
+                stringResource(R.string.share_sync_privacy),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+            Text(
+                stringResource(R.string.share_sync_choose),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 12.dp)
+            )
+            if (syncTasks.isEmpty()) {
+                Text(
+                    stringResource(R.string.share_sync_none),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp)
+                )
+            } else {
+                syncTasks.take(8).forEach { task ->
+                    val selected = task.id == selectedSyncId
+                    val pct = if (task.size > 0) {
+                        (task.downloaded * 100 / task.size).coerceIn(0, 100)
+                    } else 0
+                    OutlinedButton(
+                        onClick = { selectedSyncId = if (selected) null else task.id },
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Text(
+                            "${task.fileName} · ${formatShareBytes(task.downloaded)} / " +
+                                "${formatShareBytes(task.size)} · $pct%",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                        )
+                    }
+                }
+            }
+            if (syncTask != null) {
+                Text(
+                    "${stringResource(R.string.share_sync_selected)}: ${syncTask.fileName}. " +
+                        stringResource(R.string.share_sync_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+            }
+            if (preparingSync) {
+                Text(
+                    stringResource(R.string.share_sync_preparing),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+            }
+        }
+
+        PulseGlassCard(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -278,7 +356,34 @@ fun ShareScreen() {
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                         shape = RoundedCornerShape(20.dp),
                         onClick = {
-                            if (pending.isEmpty()) {
+                            if (syncTask != null && !preparingSync) {
+                                val taskId = syncTask.id
+                                preparingSync = true
+                                scope.launch {
+                                    var bundle: java.io.File? = null
+                                    try {
+                                        bundle = DownloadEngine.preparePulseSyncBundle(taskId)
+                                        val uri = FileProvider.getUriForFile(
+                                            context,
+                                            "${context.packageName}.fileprovider",
+                                            bundle
+                                        )
+                                        PulseShare.sendFiles(device.id, listOf(uri))
+                                        selectedSyncId = null
+                                    } catch (e: CancellationException) {
+                                        // Cancellation is reflected in transfer state.
+                                    } catch (e: Exception) {
+                                        Toast.makeText(
+                                            context,
+                                            e.message ?: openFailed,
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    } finally {
+                                        bundle?.parentFile?.deleteRecursively()
+                                        preparingSync = false
+                                    }
+                                }
+                            } else if (pending.isEmpty()) {
                                 Toast.makeText(context, pickFiles, Toast.LENGTH_SHORT).show()
                             } else {
                                 val uris = pending.map { it.uri }
@@ -577,6 +682,13 @@ fun ShareIncomingDialog() {
                             )
                         }
                     }
+                }
+                if (incoming.files.any { it.fileName.lowercase().endsWith(".pulse-sync") }) {
+                    Text(
+                        stringResource(R.string.share_sync_incoming),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                 }
                 Text(
                     "${stringResource(R.string.share_total)}: ${formatShareBytes(incoming.totalSize)}",

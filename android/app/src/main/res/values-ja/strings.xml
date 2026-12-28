@@ -209,5 +209,14 @@
     <string name="share_accept">承諾</string>
     <string name="share_reject">拒否</string>
     <string name="share_total">合計サイズ</string>
+    <string name="share_sync_title">Pulse Sync</string>
+    <string name="share_sync_subtitle">未完了の直接ダウンロードを別の Pulse デバイスで続けます。ダウンロード済みのバイトだけがローカルネットワークを移動し、残りは相手のデバイスが取得します。</string>
+    <string name="share_sync_choose">別のデバイスで続けるダウンロードを選択</string>
+    <string name="share_sync_none">利用できる未完了の直接ダウンロードはありません。</string>
+    <string name="share_sync_selected">タップしたデバイスで続きます</string>
+    <string name="share_sync_hint">近くのデバイスをタップしてこのダウンロードを送ります。こちらでは一時停止したままです。</string>
+    <string name="share_sync_privacy">ダウンロードリンクは部分データと一緒に移動します。Cookie とリクエストヘッダーは送信されません。</string>
+    <string name="share_sync_incoming">これは未完了のダウンロードです。承諾するとダウンロードに追加され、不足分だけが再開されます。</string>
+    <string name="share_sync_preparing">ダウンロードを準備中…</string>
     <string name="youtube_unavailable_hint">この動画は非公開、年齢制限、またはお住まいの地域では利用できない可能性があります。YouTube にサインインするか cookies.txt をインポートして、リンクを確認してください。</string>
 </resources>

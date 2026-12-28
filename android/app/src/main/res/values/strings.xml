@@ -209,5 +209,14 @@
     <string name="share_accept">Accept</string>
     <string name="share_reject">Reject</string>
     <string name="share_total">Total size</string>
+    <string name="share_sync_title">Pulse Sync</string>
+    <string name="share_sync_subtitle">Continue an unfinished direct download on another Pulse device. Only downloaded bytes move over your local network; the other device fetches the rest.</string>
+    <string name="share_sync_choose">Choose a download to continue elsewhere</string>
+    <string name="share_sync_none">No unfinished direct downloads are available.</string>
+    <string name="share_sync_selected">Will continue on the device you tap</string>
+    <string name="share_sync_hint">Tap a nearby device to send this download there. It stays paused here.</string>
+    <string name="share_sync_privacy">The download link moves with the partial data. Cookies and request headers are never sent.</string>
+    <string name="share_sync_incoming">This is an unfinished download. Accepting adds it to Downloads and resumes only the missing parts.</string>
+    <string name="share_sync_preparing">Preparing download…</string>
     <string name="youtube_unavailable_hint">This video may be private, age-restricted or unavailable in your region. Try signing in to YouTube or importing cookies.txt, then check the link.</string>
 </resources>

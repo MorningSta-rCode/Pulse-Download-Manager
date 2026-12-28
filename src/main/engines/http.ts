@@ -7,6 +7,7 @@ import { selectedNetworkAdapters } from '../network'
 import { markSparse } from '../sparseFile'
 import { syncHandle, writeAll } from './httpErrors'
 import { writeFileAtomic } from './httpValidation'
+import { pulseSyncValidatorsMatch } from '@shared/pulseSync'
 import {
   GlobalThrottle,
   ensureDir,
@@ -204,6 +205,17 @@ export class HttpEngine {
           // A signed link that no longer honours Range requests cannot be
           // resumed, so keeping the partial data would only stall the task.
           const rangesLost = task.downloaded > 0 && probe.size > 0 && !probe.resumable
+          if (
+            task.syncNeedsFreshLink &&
+            !sizeChanged &&
+            !rangesLost &&
+            !pulseSyncValidatorsMatch(meta, probe)
+          ) {
+            return {
+              ok: false,
+              error: 'That link serves a different version of the file. Add a fresh link for the same file.'
+            }
+          }
           if (sizeChanged || rangesLost) {
             await fs.unlink(partPath).catch(() => undefined)
             await fs.unlink(metaPath).catch(() => undefined)
@@ -337,6 +349,54 @@ export class HttpEngine {
     if (meta.size <= 0) {
       await this.streamUnknownSize(handle, finalPath, meta.finalUrl, canResume)
       return
+    }
+
+    if (task.syncImported && meta.downloaded > 0) {
+      // The task may have sat in a queue since import. Revalidate the origin
+      // before splicing new bytes onto transferred partial data.
+      let probe: ProbeOutput | null = null
+      let blocked: string | null = null
+      try {
+        probe = await this.probe(task.url, {}, settings.userAgent, { signal: handle.signal })
+      } catch (err) {
+        if (handle.signal.aborted) return
+        blocked = `The download link could not be reached (${(err as Error).message}). Add a fresh link to continue without losing the transferred progress.`
+      }
+      if (probe) {
+        if (probe.size > 0 && probe.size !== meta.size) {
+          blocked =
+            'The file on the server changed size. Add a fresh link for the same file to continue safely.'
+        } else if (!probe.resumable) {
+          blocked =
+            'This link no longer supports resume (Range requests). Add a fresh link to continue without losing the transferred progress.'
+        } else if (!pulseSyncValidatorsMatch(meta, probe)) {
+          blocked =
+            'The file on the server changed. Add a fresh link for the same file to continue safely.'
+        } else {
+          meta.finalUrl = probe.finalUrl
+          meta.etag = probe.etag || meta.etag
+          meta.lastModified = probe.lastModified || meta.lastModified
+          meta.resumable = probe.resumable
+        }
+      }
+      if (blocked) {
+        handle.patch({
+          status: 'paused',
+          error: blocked,
+          linkExpired: true,
+          syncNeedsFreshLink: true,
+          connections: 0,
+          speed: 0,
+          eta: 0,
+          filePath: finalPath,
+          fileName,
+          size: meta.size,
+          downloaded: meta.downloaded,
+          segments: meta.segments.map((segment) => ({ ...segment }))
+        })
+        return
+      }
+      handle.patch({ syncImported: false })
     }
 
     const adapters = this.networkAddresses(settings, meta.resumable)

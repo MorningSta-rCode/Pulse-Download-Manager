@@ -209,5 +209,14 @@
     <string name="share_accept">Принять</string>
     <string name="share_reject">Отклонить</string>
     <string name="share_total">Общий размер</string>
+    <string name="share_sync_title">Pulse Sync</string>
+    <string name="share_sync_subtitle">Продолжите незавершённую прямую загрузку на другом устройстве Pulse. По локальной сети передаются только уже загруженные байты, остальное получит другое устройство.</string>
+    <string name="share_sync_choose">Выберите загрузку, чтобы продолжить её в другом месте</string>
+    <string name="share_sync_none">Незавершённых прямых загрузок нет.</string>
+    <string name="share_sync_selected">Продолжится на выбранном устройстве</string>
+    <string name="share_sync_hint">Нажмите на ближайшее устройство, чтобы отправить туда эту загрузку. Здесь она останется на паузе.</string>
+    <string name="share_sync_privacy">Ссылка на загрузку передаётся вместе с частичными данными. Cookie и заголовки запросов никогда не отправляются.</string>
+    <string name="share_sync_incoming">Это незавершённая загрузка. После принятия она добавится в загрузки и продолжит только недостающие части.</string>
+    <string name="share_sync_preparing">Подготовка загрузки…</string>
     <string name="youtube_unavailable_hint">Это видео может быть приватным, возрастным или недоступным в вашем регионе. Попробуйте войти в YouTube или импортировать cookies.txt и проверьте ссылку.</string>
 </resources>

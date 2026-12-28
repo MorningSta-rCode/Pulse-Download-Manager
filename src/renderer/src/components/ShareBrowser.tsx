@@ -8,6 +8,7 @@ import {
   Monitor,
   Plus,
   RefreshCw,
+  Repeat2,
   Share2,
   Smartphone,
   Wifi,
@@ -41,7 +42,7 @@ function statusLabel(copy: ShareCopy, t: ShareTransfer): string {
 }
 
 export function ShareBrowser(): React.JSX.Element {
-  const { lang, shareState, pushToast } = useApp()
+  const { lang, shareState, pushToast, tasks, pendingSyncTaskId, setPendingSyncTaskId } = useApp()
   const copy = shareCopy[lang] ?? shareCopy.en
   const [pending, setPending] = useState<SharePickedFile[]>([])
   const [aliasDraft, setAliasDraft] = useState('')
@@ -62,6 +63,8 @@ export function ShareBrowser(): React.JSX.Element {
   const transfers = state?.transfers ?? []
   const history = state?.history ?? []
   const pendingSize = pending.reduce((sum, f) => sum + f.size, 0)
+  const syncTasks = tasks.filter((task) => task.kind === 'http' && task.status !== 'completed')
+  const syncTask = syncTasks.find((task) => task.id === pendingSyncTaskId) ?? null
 
   const appendPending = (files: SharePickedFile[]): void => {
     if (!files.length) return
@@ -80,6 +83,15 @@ export function ShareBrowser(): React.JSX.Element {
   }
 
   const sendTo = async (deviceId: string): Promise<void> => {
+    if (syncTask) {
+      try {
+        await window.pulse.shareSendSync(deviceId, syncTask.id)
+        setPendingSyncTaskId(null)
+      } catch (err) {
+        pushToast('error', cleanIpcError(err, copy.syncContinue))
+      }
+      return
+    }
     if (!pending.length) {
       pushToast('info', copy.pickFilesFirst)
       return
@@ -176,6 +188,57 @@ export function ShareBrowser(): React.JSX.Element {
           <p className="mt-2 text-[10.5px] text-faint" dir="ltr">
             ID: {state?.fingerprint.slice(0, 8) ?? ''}
           </p>
+        </section>
+
+        <section className="rounded-xl2 border border-brand/25 bg-brand/5 p-4">
+          <div className="flex items-start gap-3">
+            <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-brand/12 text-brand">
+              <Repeat2 size={16} />
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-[12px] font-bold text-ink">{copy.syncTitle}</h2>
+              <p className="mt-0.5 text-[11.5px] leading-relaxed text-muted">{copy.syncSubtitle}</p>
+              <p className="mt-1 text-[10.5px] leading-relaxed text-faint">{copy.syncPrivacy}</p>
+            </div>
+          </div>
+          <h3 className="mt-3 text-[11px] font-semibold text-ink">{copy.syncChooseDownload}</h3>
+          {syncTasks.length ? (
+            <ul className="mt-2 space-y-1.5">
+              {syncTasks.slice(0, 8).map((task) => {
+                const selected = task.id === pendingSyncTaskId
+                const pct =
+                  task.size > 0 ? Math.min(100, Math.round((task.downloaded / task.size) * 100)) : 0
+                return (
+                  <li key={task.id}>
+                    <button
+                      type="button"
+                      onClick={() => setPendingSyncTaskId(selected ? null : task.id)}
+                      className={cn(
+                        'flex w-full items-center gap-2 rounded-lg border px-2.5 py-2 text-start text-[12px] transition',
+                        selected
+                          ? 'border-brand/60 bg-brand/10 text-ink'
+                          : 'border-line/60 bg-elev/50 text-muted hover:border-brand/40 hover:text-ink'
+                      )}
+                    >
+                      <span className="min-w-0 flex-1 truncate font-medium" title={task.fileName}>
+                        {task.fileName}
+                      </span>
+                      <span className="shrink-0 tabular text-faint">
+                        {formatBytes(task.downloaded)} / {task.size ? formatBytes(task.size) : '?'} · {pct}%
+                      </span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          ) : (
+            <p className="mt-2 text-[11.5px] text-muted">{copy.syncNoDownloads}</p>
+          )}
+          {syncTask ? (
+            <p className="mt-2 text-[11px] font-medium text-brand">
+              {copy.syncSelected}: {syncTask.fileName}. {copy.syncSendHint}
+            </p>
+          ) : null}
         </section>
 
         <section
@@ -276,7 +339,7 @@ export function ShareBrowser(): React.JSX.Element {
                       {[d.deviceModel, d.ip].filter(Boolean).join(' · ')}
                     </span>
                   </span>
-                  {pending.length ? (
+                  {pending.length || syncTask ? (
                     <span className="shrink-0 text-brand">
                       <ArrowUpRight size={16} />
                     </span>
@@ -464,6 +527,11 @@ export function ShareIncomingModal(): React.JSX.Element | null {
             </li>
           ))}
         </ul>
+        {incoming.files.some((f) => f.fileName.toLowerCase().endsWith('.pulse-sync')) ? (
+          <p className="mt-3 rounded-lg bg-brand/10 px-2.5 py-2 text-[11.5px] leading-relaxed text-ink">
+            {copy.syncIncoming}
+          </p>
+        ) : null}
         <p className="mt-3 text-[11.5px] text-muted">
           {copy.totalSize}: <span className="tabular font-semibold text-ink">{formatBytes(incoming.totalSize)}</span>
         </p>
