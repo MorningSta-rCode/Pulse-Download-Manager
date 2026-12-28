@@ -80,10 +80,10 @@ export class TorrentEngine {
       if (selected.has(index)) file.select?.()
       else file.deselect?.()
     })
-    return files.map((file: any) => ({
+    return files.map((file: any, index: number) => ({
       name: file.name, path: clean(file.path), length: file.length,
       downloaded: typeof file.downloaded === 'number' ? file.downloaded : 0,
-      selected: selected.has(files.indexOf(file))
+      selected: selected.has(index)
     }))
   }
 
@@ -203,13 +203,16 @@ export class TorrentEngine {
       if (!torrent) continue
       const task = handle.task
       if (!['downloading', 'connecting', 'verifying', 'completed'].includes(task.status)) continue
-      const files: TorrentFileEntry[] = (torrent.files || []).map((f: any, i: number) => ({
-        name: f.name,
-        path: clean(f.path),
-        length: f.length,
-        downloaded: typeof f.downloaded === 'number' ? f.downloaded : 0,
-        selected: typeof f.selected === 'boolean' ? f.selected : true
-      }))
+      const files: TorrentFileEntry[] =
+        torrent.done && task.status === 'completed' && task.torrent?.files?.length
+          ? task.torrent.files
+          : (torrent.files || []).map((f: any) => ({
+              name: f.name,
+              path: clean(f.path),
+              length: f.length,
+              downloaded: typeof f.downloaded === 'number' ? f.downloaded : 0,
+              selected: typeof f.selected === 'boolean' ? f.selected : true
+            }))
       const totalLength = torrent.length || 0
       const downloaded = Math.min(torrent.downloaded || 0, totalLength || Number.MAX_SAFE_INTEGER)
       const peerDetails = (torrent.wires || []).slice(0, 100).map((wire: any) => ({
