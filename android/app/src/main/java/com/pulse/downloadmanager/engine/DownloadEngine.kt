@@ -24,6 +24,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.BufferedOutputStream
@@ -50,6 +51,7 @@ import kotlin.math.max
 object DownloadEngine {
     private const val USER_AGENT = "Mozilla/5.0 (Android) Pulse Download Manager"
     private const val CHUNK = 64 * 1024
+    private const val WRITE_BUFFER_BYTES = 256 * 1024
 
     private lateinit var appContext: Context
     private lateinit var store: TaskStore
@@ -57,6 +59,10 @@ object DownloadEngine {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val client: OkHttpClient = OkHttpClient.Builder()
+        .dispatcher(Dispatcher().apply {
+            maxRequests = 128
+            maxRequestsPerHost = 32
+        })
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)
@@ -1004,25 +1010,63 @@ object DownloadEngine {
                         // offset is relative while streamPos tracks the
                         // absolute position used for Range requests.
                         raf.seek(downloaded)
-                        body.byteStream().buffered().use { input ->
-                            val buf = ByteArray(CHUNK)
-                            while (true) {
-                                currentCoroutineContext().ensureActive()
-                                val n = input.read(buf)
-                                if (n == -1) break
-                                raf.write(buf, 0, n)
-                                throttle(n)
-                                streamPos += n
-                                if (segEnd >= 0 && streamPos > segEnd + 1) {
-                                    raf.setLength(segEnd - segment.start + 1)
-                                    streamPos = segEnd + 1
+                        val writeBuf = ByteArray(WRITE_BUFFER_BYTES)
+                        var writeBufLen = 0
+                        fun flushWriteBuf() {
+                            if (writeBufLen > 0) {
+                                raf.write(writeBuf, 0, writeBufLen)
+                                writeBufLen = 0
+                            }
+                        }
+                        try {
+                            body.byteStream().buffered(CHUNK).use { input ->
+                                val buf = ByteArray(CHUNK)
+                                while (true) {
+                                    currentCoroutineContext().ensureActive()
+                                    val n = input.read(buf)
+                                    if (n == -1) break
+                                    val allowed = if (segEnd >= 0) {
+                                        val remain = segEnd + 1 - streamPos
+                                        if (remain <= 0L) 0 else minOf(n.toLong(), remain).toInt()
+                                    } else {
+                                        n
+                                    }
+                                    if (allowed <= 0) {
+                                        flushWriteBuf()
+                                        raf.setLength(segEnd - segment.start + 1)
+                                        streamPos = segEnd + 1
+                                        downloaded = streamPos - segment.start
+                                        segmentProgress[segKey] = downloaded
+                                        break
+                                    }
+                                    if (allowed >= writeBuf.size) {
+                                        flushWriteBuf()
+                                        raf.write(buf, 0, allowed)
+                                    } else {
+                                        if (writeBufLen + allowed > writeBuf.size) {
+                                            flushWriteBuf()
+                                        }
+                                        System.arraycopy(buf, 0, writeBuf, writeBufLen, allowed)
+                                        writeBufLen += allowed
+                                    }
+                                    throttle(allowed)
+                                    streamPos += allowed
                                     downloaded = streamPos - segment.start
                                     segmentProgress[segKey] = downloaded
-                                    break
+                                    if (allowed < n) {
+                                        flushWriteBuf()
+                                        if (segEnd >= 0) {
+                                            raf.setLength(segEnd - segment.start + 1)
+                                            streamPos = segEnd + 1
+                                            downloaded = streamPos - segment.start
+                                            segmentProgress[segKey] = downloaded
+                                        }
+                                        break
+                                    }
                                 }
-                                downloaded = streamPos - segment.start
-                                segmentProgress[segKey] = downloaded
                             }
+                        } finally {
+                            flushWriteBuf()
                         }
                     } finally {
                         raf.close()
@@ -1088,8 +1132,10 @@ object DownloadEngine {
             val part = partFile(current, 0)
             if (part.exists()) {
                 if (!part.renameTo(out)) {
-                    part.inputStream().use { input ->
-                        out.outputStream().use { output -> input.copyTo(output) }
+                    part.inputStream().buffered(WRITE_BUFFER_BYTES).use { input ->
+                        out.outputStream().buffered(WRITE_BUFFER_BYTES).use { output ->
+                            input.copyTo(output, WRITE_BUFFER_BYTES)
+                        }
                     }
                     part.delete()
                 }
@@ -1097,11 +1143,13 @@ object DownloadEngine {
                 out.createNewFile()
             }
         } else {
-            out.outputStream().buffered().use { output ->
+            out.outputStream().buffered(WRITE_BUFFER_BYTES).use { output ->
                 current.segments.forEachIndexed { index, _ ->
                     val part = partFile(current, index)
                     if (part.exists()) {
-                        part.inputStream().buffered().use { it.copyTo(output) }
+                        part.inputStream().buffered(WRITE_BUFFER_BYTES).use {
+                            it.copyTo(output, WRITE_BUFFER_BYTES)
+                        }
                     }
                 }
             }
