@@ -64,6 +64,7 @@ interface HttpMeta {
 const META_SUFFIX = '.pulse-meta'
 const PART_SUFFIX = '.pulse-part'
 const MAX_RETRIES = 5
+const MIN_SPLIT_BYTES = 1024 * 1024
 const EXPIRED_STATUSES = [401, 403, 404, 410]
 const LINK_EXPIRED_PREFIX = 'LINK_EXPIRED:'
 
@@ -607,14 +608,43 @@ export class HttpEngine {
       }
     }
 
+    const maxTotalSegments = Math.max(segments.length, Math.min(256, connectionCount * 16))
+    const stealWork = (): { seg: SegmentState; index: number } | null => {
+      if (!state.resumable || state.segments.length >= maxTotalSegments) return null
+      let best: SegmentState | null = null
+      let bestRemaining = 0
+      for (const candidate of state.segments) {
+        const remaining = candidate.end - candidate.position
+        if (remaining > bestRemaining) {
+          bestRemaining = remaining
+          best = candidate
+        }
+      }
+      if (!best || bestRemaining < MIN_SPLIT_BYTES) return null
+      const mid = best.position + Math.floor(bestRemaining / 2)
+      if (mid <= best.position || mid >= best.end) return null
+      const stolen: SegmentState = { start: mid, end: best.end, position: mid }
+      best.end = mid
+      state.segments.push(stolen)
+      return { seg: stolen, index: state.segments.length - 1 }
+    }
+
     const runSignal = new AbortController()
     const relayOuter = (): void => runSignal.abort()
     handle.signal.addEventListener('abort', relayOuter, { once: true })
     if (handle.signal.aborted) runSignal.abort()
     let failure: Error | null = null
-    const runSegment = async (seg: SegmentState, index: number): Promise<void> => {
+    const runSegment = async (initialSeg: SegmentState, initialIndex: number): Promise<void> => {
+      let current: { seg: SegmentState; index: number } | null = {
+        seg: initialSeg,
+        index: initialIndex
+      }
       try {
-        await downloadSegment(seg, index, runSignal.signal)
+        while (current && !runSignal.signal.aborted) {
+          await downloadSegment(current.seg, current.index, runSignal.signal)
+          if (runSignal.signal.aborted) break
+          current = stealWork()
+        }
       } catch (err) {
         if (!failure) failure = err as Error
         runSignal.abort()
