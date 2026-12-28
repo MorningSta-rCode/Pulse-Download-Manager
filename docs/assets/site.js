@@ -22,12 +22,16 @@
     portable: /Portable-(?!.*-(?:x64|arm64)\.exe$).*\.exe$/i,
     "portable-x64": /Portable.*-x64\.exe$/i,
     "portable-arm64": /Portable.*-arm64\.exe$/i,
-    macos: /macos.*\.dmg$/i,
-    "macos-zip": /macos.*\.zip$/i,
+    macos: /macos-arm64\.dmg$/i,
+    "macos-x64": /macos-x64\.dmg$/i,
+    "macos-zip": /macos-arm64\.zip$/i,
+    "macos-zip-x64": /macos-x64\.zip$/i,
     linux: /\.AppImage$/i,
     "linux-zsync": /\.AppImage\.zsync$/i,
     "linux-deb": /\.deb$/i,
     android: /android\.apk$/i,
+    "android-arm64": /android-arm64-v8a\.apk$/i,
+    "android-x64": /android-x86_64\.apk$/i,
     chrome: /Chrome-Extension.*\.zip$/i,
     firefox: /Firefox-Extension.*\.zip$/i
   };

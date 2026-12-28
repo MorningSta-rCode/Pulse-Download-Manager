@@ -138,10 +138,10 @@
     </section>
 
     <section class="doc-section reveal" id="install-macos"><h2>نصب Pulse روی macOS</h2>
-<p>این آموزش شما را از یک مک خالی تا Pulse در حال اجرا، قدم‌به‌قدم می‌برد. Pulse یک <strong>ساخت یونیورسال</strong> برای macOS ارسال می‌کند، پس همان دانلود روی Apple silicon (M1، M2، M3، M4 و جانشینانشان) و روی مک‌های Intel اجرا می‌شود. چیزی برای انتخاب بین معماری‌ها وجود ندارد و Rosetta در کار نیست: فایل را بر اساس قالب انتخاب کنید، نه تراشه.</p>
+<p>این آموزش شما را از یک مک خالی تا Pulse در حال اجرا، قدم‌به‌قدم می‌برد. Pulse <strong>ساخت‌های بومی جداگانه</strong> برای macOS ارسال می‌کند: <strong>arm64</strong> برای Apple silicon (M1، M2، M3، M4 و جانشینانشان) و <strong>x64</strong> برای مک‌های Intel. اول فایلی را انتخاب کنید که با تراشه مک شما مطابقت دارد، بعد قالب آن را؛ Rosetta در کار نیست.</p>
 <ul>
-<li><strong><code>Pulse-&lt;version&gt;-macos-universal.dmg</code></strong>: تصویر نصب استاندارد. نصب کشیدن‌ورهاکردنی، سپس بیرون انداختن تصویر. برای بیشتر مردم توصیه‌شده.</li>
-<li><strong><code>Pulse-&lt;version&gt;-macos-universal.zip</code></strong>: اپ در یک بایگانی، بدون پنجره نصب‌کننده DMG. وقتی با اسکریپت مستقر می‌کنید یا باز کردن زیپ را به سوار کردن تصویر ترجیح می‌دهید مفید است.</li>
+<li><strong><code>Pulse-&lt;version&gt;-macos-arm64.dmg</code></strong> یا <strong><code>Pulse-&lt;version&gt;-macos-x64.dmg</code></strong>: تصویر نصب استاندارد برای Apple silicon یا Intel. نصب کشیدن‌ورهاکردنی، سپس بیرون انداختن تصویر. برای بیشتر مردم توصیه‌شده.</li>
+<li><strong><code>Pulse-&lt;version&gt;-macos-arm64.zip</code></strong> یا <strong><code>Pulse-&lt;version&gt;-macos-x64.zip</code></strong>: اپ در یک بایگانی، بدون پنجره نصب‌کننده DMG. وقتی با اسکریپت مستقر می‌کنید یا باز کردن زیپ را به سوار کردن تصویر ترجیح می‌دهید مفید است.</li>
 </ul>
 <div class="doc-note">فقط از <a href="https://github.com/TheGreatAzizi/Pulse-Download-Manager/releases">صفحه انتشارهای رسمی Pulse</a> دانلود کنید. ساخت‌های فعلی macOS <strong>امضا نشده و notarize نشده‌اند</strong> (ساخت hardened runtime و notarization را غیرفعال می‌کند)، پس Gatekeeper در اولین اجرا هشدار می‌دهد. آن هشدار برای این ساخت موردانتظار است و گام‌های تأیید پایین بخش عادی نصب آن هستند، نه نشانه خراب بودن چیزی.</div>
 <h3>پیش از شروع</h3>
@@ -152,7 +152,7 @@
 </ul>
 <h3>روش ۱: نصب از DMG (توصیه‌شده)</h3>
 <ol>
-<li><code>Pulse-&lt;version&gt;-macos-universal.dmg</code> را از صفحه انتشارها دانلود کنید.</li>
+<li><code>Pulse-&lt;version&gt;-macos-arm64.dmg</code> یا <code>Pulse-&lt;version&gt;-macos-x64.dmg</code> متناسب با تراشه خود را از صفحه انتشارها دانلود کنید.</li>
 <li>فایل <code>.dmg</code> دانلودشده را باز کنید. پنجره‌ای با آیکون اپ <strong>Pulse</strong> و میانبر <strong>Applications</strong> ظاهر می‌شود.</li>
 <li>آیکون Pulse را روی میانبر <strong>Applications</strong> بکشید. این کار <code>Pulse.app</code> را در پوشه Applications شما کپی می‌کند، جایی که macOS انتظار دارد اپ‌ها زندگی کنند و به‌روزرسانی‌های آینده تمیز آنجا جایگزینش می‌کنند.</li>
 <li>تصویر DMG را بیرون بیندازید (دکمه eject کنار نامش در نوارهای کناری Finder، یا آن را به سطل بکشید). بیرون انداختن خانه‌داری است، نه نصب؛ کپی در Applications نصب واقعی است.</li>
@@ -161,7 +161,7 @@
 </ol>
 <h3>روش ۲: نصب از بایگانی ZIP</h3>
 <ol>
-<li><code>Pulse-&lt;version&gt;-macos-universal.zip</code> را دانلود کنید و بگذارید Archive Utility آن را باز کند (معمولاً دوبار کلیک کار می‌کند).</li>
+<li><code>Pulse-&lt;version&gt;-macos-arm64.zip</code> یا <code>Pulse-&lt;version&gt;-macos-x64.zip</code> متناسب را دانلود کنید و بگذارید Archive Utility آن را باز کند (معمولاً دوبار کلیک کار می‌کند).</li>
 <li><code>Pulse.app</code> استخراج‌شده را به پوشه <strong>Applications</strong> خودتان بکشید.</li>
 <li>ZIP را بعداً اگر دوست دارید حذف کنید؛ بسته اپ خودکفاست.</li>
 <li>Pulse را از Applications اجرا کنید و با یکی از روش‌های پایین تأیید کنید. اپ‌های دانلودشده از مرورگر، چه DMG چه ZIP، پرچم قرنطینه یکسانی حمل می‌کنند، پس گام‌های Gatekeeper یکسان‌اند.</li>
@@ -203,7 +203,7 @@ open /Applications/Pulse.app</code></pre>
 <li>اگر Pulse را به Login Items اضافه کرده‌اید، آنجا حذفش کنید: <strong>System Settings → General → Login Items</strong>.</li>
 <li>اسلیت کامل اختیاری: <code>~/Library/Application Support/pulse-download-manager</code> را حذف کنید. فایل‌هایی که در پوشه‌های دانلودتان دانلود کرده‌اید از آن شما هستند و با حذف نصب اپ دست نمی‌خورند.</li>
 </ol>
-<div class="doc-note">خلاصه یک‌جمله‌ای: DMG یونیورسال را دانلود کنید، Pulse را به Applications بکشید، یک بار اجرا کنید، ساخت امضانشده را در Privacy &amp; Security تأیید کنید (یا قرنطینه را در Terminal حذف کنید)، و macOS از آن پس مثل هر اپ دیگری با آن رفتار می‌کند.</div>
+<div class="doc-note">خلاصه یک‌جمله‌ای: DMG متناسب با تراشه خود را دانلود کنید، Pulse را به Applications بکشید، یک بار اجرا کنید، ساخت امضانشده را در Privacy &amp; Security تأیید کنید (یا قرنطینه را در Terminal حذف کنید)، و macOS از آن پس مثل هر اپ دیگری با آن رفتار می‌کند.</div>
     </section>
 
     <section class="doc-section reveal" id="operating-systems"><h2>سیستم‌عامل‌ها</h2>
@@ -629,7 +629,7 @@ open /Applications/Pulse.app</code></pre>
 <h3>نکته‌ها و اشتباه‌های رایج</h3>
 <ul>
 <li><strong>خطاهای سقف نرخ خطای مخزن نیستند.</strong> اگر فهرست‌ها وسط یک عصر ناگهان خالی شدند، بودجه ساعتی‌تان تمام شده است. توکن اضافه کنید یا تا ریست ساعت صبر کنید.</li>
-<li><strong>نام دارایی‌ها قراردادند.</strong> انتشارهای خود Pulse از الگوهای قابل پیش‌بینی پیروی می‌کنند (<code>Pulse-Setup-*.exe</code>، <code>Pulse-*-macos-universal.dmg</code>، <code>Pulse-*-android.apk</code>). هنگام مرور پروژه‌های دیگر، پسوند پلتفرم خودتان را جور کنید به‌جای گرفتن اولین فایل فهرست‌شده.</li>
+<li><strong>نام دارایی‌ها قراردادند.</strong> انتشارهای خود Pulse از الگوهای قابل پیش‌بینی پیروی می‌کنند (<code>Pulse-Setup-*.exe</code>، <code>Pulse-*-macos-arm64.dmg</code>، <code>Pulse-*-android.apk</code>). هنگام مرور پروژه‌های دیگر، پسوند پلتفرم خودتان را جور کنید به‌جای گرفتن اولین فایل فهرست‌شده.</li>
 <li><strong>ZIPهای سورس снимه‌اند، نه ساخت.</strong> ZIP مخزن کد را در یک لحظه می‌دهد، نه نصب‌کننده آماده اجرا. وقتی می‌خواهید امشب چیزی اجرا کنید از دارایی‌های انتشار استفاده کنید.</li>
 <li><strong>مخزن‌های خصوصی نیاز دارند دسترسی توکن جور باشد.</strong> توکن فقط-خواندنی با دامنه تنگ کار عمومی را زیبا جستجو می‌کند و باز هم (درست) مخزن‌های خصوصی‌ای را که نمی‌تواند ببیند رد می‌کند.</li>
 </ul>
@@ -831,7 +831,7 @@ open /Applications/Pulse.app</code></pre>
 <tr><td><code>npm start</code></td><td>اجرای اپ ساخته‌شده</td></tr>
 <tr><td><code>npm run dist:win</code></td><td>ساخت نصب‌کننده NSIS و نسخه پرتابل Windows</td></tr>
 <tr><td><code>npm run dist:linux</code></td><td>ساخت AppImage و بسته .deb لینوکس</td></tr>
-<tr><td><code>npm run dist:mac</code></td><td>ساخت DMG و ZIP یونیورسال macOS (روی macOS اجرا کنید)</td></tr>
+<tr><td><code>npm run dist:mac</code></td><td>ساخت DMG و ZIP macOS برای arm64 و x64 (روی macOS اجرا کنید)</td></tr>
 <tr><td><code>./gradlew assembleDebug</code> (در <code>android/</code>)</td><td>ساخت APK اندروید (نیازمند JDK 17 و Android SDK 35)</td></tr>
 </table>
 <p>خروجی ساخت در <code>dist/</code> نوشته می‌شود. برای ساخت انتشار امضاشده Android، یک keystore را در <code>android/app/pulse-release.keystore</code> قرار دهید، متغیرهای <code>ANDROID_KEYSTORE_PASSWORD</code>، <code>ANDROID_KEY_PASSWORD</code> و <code>ANDROID_KEY_ALIAS</code> را تنظیم کنید و <code>./gradlew assembleRelease</code> را اجرا کنید.</p>
@@ -861,7 +861,7 @@ docs/         Screenshots and documentation assets
 <li><code>npm run dev</code> را برای ساخت توسعه با بارگذاری زنده اجرا کنید. پنجره اپ در برابر پروفایل واقعی userData شما باز می‌شود، پس وضعیت توسعه و وضعیت استفاده روزانه یک وضعیت‌اند؛ با تنظیمات آزمایشی مراقب باشید.</li>
 <li>پیش و پس از تغییرات <code>npm run typecheck</code> را اجرا کنید. بیشتر اشتباه‌های بین‌لایه‌ای (کانال IPC تغییرنام‌یافته، شکل تنظیم ناهماهنگ) اینجا در ثانیه‌ها سطح می‌آیند به‌جای زمان اجرا.</li>
 <li><code>npm run build</code> را برای بسته تولیدی اجرا کنید، سپس <code>npm start</code> را اجرا کنید تا دقیقاً چیزی که ارسال می‌شود اجرا شود.</li>
-<li>برای آزمون دود بسته‌بندی، از اسکریپت پلتفرم استفاده کنید: <code>npm run dist:win</code> (نصب‌کننده NSIS به‌علاوه پرتابل)، <code>npm run dist:linux</code> (AppImage و .deb)، یا <code>npm run dist:mac</code> روی مک (DMG و ZIP یونیورسال). خروجی در <code>dist/</code> فرود می‌آید.</li>
+<li>برای آزمون دود بسته‌بندی، از اسکریپت پلتفرم استفاده کنید: <code>npm run dist:win</code> (نصب‌کننده NSIS به‌علاوه پرتابل)، <code>npm run dist:linux</code> (AppImage و .deb)، یا <code>npm run dist:mac</code> روی مک (DMG و ZIP برای arm64 و x64). خروجی در <code>dist/</code> فرود می‌آید.</li>
 </ol>
 <h3>مسیر ساخت Android</h3>
 <p>اپ Android در <code>android/</code> به‌عنوان پروژه Gradle جدا زندگی می‌کند. JDK 17 و Android SDK 35 را نصب کنید، سپس داخل آن پوشه <code>./gradlew assembleDebug</code> را برای APK دیباگ قابل sideload در <code>android/app/build/outputs/apk/debug/</code> اجرا کنید. ساخت‌های انتشار توسط CI با کلید امضای پایدار از GitHub Secrets تولید می‌شوند؛ محلی، keystore خود را در <code>android/app/pulse-release.keystore</code> بگذارید و پیش از اجرای <code>./gradlew assembleRelease</code> متغیرهای <code>ANDROID_KEYSTORE_PASSWORD</code>، <code>ANDROID_KEY_PASSWORD</code> و <code>ANDROID_KEY_ALIAS</code> را تنظیم کنید. گردشکار انتشار نسخه را از <code>package.json</code> ریشه می‌خواند و پاس می‌دهد، پس افزایش نسخه به یک جا تعلق دارد.</p>

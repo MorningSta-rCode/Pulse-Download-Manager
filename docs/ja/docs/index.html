@@ -160,12 +160,12 @@
     <section class="doc-section reveal" id="install-macos"><h2>macOS へのインストールと Gatekeeper の承認</h2>
 <p>このページは、macOS で Pulse を初めて使う方向けの完全なインストール手順です。Windows 向けのインストーラーや Linux 向けの AppImage とは進め方が異なります。macOS では、配布ファイルを開き、アプリを Applications へ入れたうえで、署名されていないビルドに対する Gatekeeper の確認を一度だけ承認する必要があります。この流れを順に進めれば、次回以降は通常どおり起動できるようになります。途中で警告が出ても、アプリが壊れたわけではありません。</p>
 <h3>配布ファイルの種類</h3>
-<p>macOS 向けには、<code>Pulse-&lt;version&gt;-macos-universal.dmg</code> と <code>Pulse-&lt;version&gt;-macos-universal.zip</code> の二種類が用意されています。どちらもユニバーサルビルドであり、Apple Silicon と Intel の両方の Mac で動くように、一つのファイルに両方のコードが含まれています。そのため、自分の Mac がどちらのチップでも、別ファイルを選び直す必要はなく、Rosetta を経由して Intel 版を動かす必要もありません。DMG が通常の受け取り方であり、ZIP は DMG インストーラーを含まないアプリのアーカイブとして用意されています。</p>
+<p>macOS 向けには、チップごとのネイティブビルドが用意されています。Apple Silicon 用が <code>arm64</code>、Intel 用が <code>x64</code> であり、それぞれの形式（DMG と ZIP）で計四つのファイルが用意されています: <code>Pulse-&lt;version&gt;-macos-arm64.dmg</code>、<code>Pulse-&lt;version&gt;-macos-x64.dmg</code>、<code>Pulse-&lt;version&gt;-macos-arm64.zip</code>、<code>Pulse-&lt;version&gt;-macos-x64.zip</code>。自分の Mac のチップに合ったファイルを選び、Rosetta を経由して Intel 版を動かす必要はありません。DMG が通常の受け取り方であり、ZIP は DMG インストーラーを含まないアプリのアーカイブとして用意されています。</p>
 <div class="doc-note">ダウンロードは、公式の <a href="https://github.com/TheGreatAzizi/Pulse-Download-Manager/releases">Releases ページ</a> からだけ行ってください。第三者のミラーや再配布サイトから入手したファイルには、Gatekeeper の承認以前に、改ざんの危険が伴います。入手元を確認することが、macOS での最初の安全確認になります。</div>
 <p>ダウンロードフォルダーに保存されたファイルは、Finder で確認できます。DMG をダブルクリックすると、ディスクイメージとしてマウントされ、Pulse のアイコンなどが表示されます。この状態でアイコンを直接起動すると、次に Applications へ移動する手順が省略されてしまい、起動のたびに DMG を開く形になります。macOS では、アプリは Applications に置くのが通常の使い方であり、後述する Gatekeeper の承認も、Applications に入れたコピーに対して行います。</p>
 <h3>DMG を使ったインストール手順</h3>
 <ol>
-<li>公式 Releases ページから <code>Pulse-&lt;version&gt;-macos-universal.dmg</code> をダウンロードし、ダウンロードの完了を待ちます。ブラウザのダウンロード一覧で、途中で止まっていないか確認します。</li>
+<li>公式 Releases ページから、自分のチップに合った <code>Pulse-&lt;version&gt;-macos-arm64.dmg</code> または <code>Pulse-&lt;version&gt;-macos-x64.dmg</code> をダウンロードし、ダウンロードの完了を待ちます。ブラウザのダウンロード一覧で、途中で止まっていないか確認します。</li>
 <li>Finder で DMG を開きます。デスクトップにディスクイメージのアイコンが現れ、ウィンドウ内に Pulse のアイコンと、Applications への案内が表示されることがあります。</li>
 <li>Pulse のアイコンを <strong>Applications</strong> フォルダーへドラッグします。コピーが終わるまで待ち、Finder 上で <strong>Applications</strong> に Pulse が現れたことを確認します。</li>
 <li>作業が終わったら、DMG のディスクイメージを取り出します。Finder のサイドバーで Pulse のディスク名の横にある取り出しボタンを押すか、デスクトップ上のアイコンをゴミ箱へドラッグします。DMG 自体は削除しても構いませんが、後で再インストールする可能性を考えて、Downloads に残しておく利用者もいます。</li>
@@ -206,9 +206,9 @@
 <p>出力に <code>com.apple.quarantine</code> が含まれていなければ、隔離フラグは取り除かれた状態です。依然として残っている場合は、パス名が正しいか、コピーが完了しているかを確認してください。ターミナルでパスを打つ際は、ドラッグでパスを自動入力すると、タイプミスを減らせます。</p>
 <div class="doc-note">方法 A、B、C のうち、最初に試すのは方法 A です。設定画面から承認する形が、macOS が用意した通常の導線に最も近いためです。方法 C は、複数のアプリを扱い慣れた利用者向けの代替手段と考えてください。</div>
 <h3>ZIP を使う場合の違い</h3>
-<p><code>Pulse-&lt;version&gt;-macos-universal.zip</code> は、ディスクイメージではなくアプリ本体のアーカイブです。ダウンロード後に Finder でダブルクリックすると、展開されて Pulse.app が現れます。この場合も、展開した Pulse.app を <strong>Applications</strong> へ移動してから起動します。展開した場所でそのまま起動を続けると、後でファイルを整理したときにアプリも一緒に消えてしまう恐れがあります。DMG との違いは入口だけであり、Gatekeeper の承認、初回設定、更新の考え方は共通です。</p>
+<p><code>Pulse-&lt;version&gt;-macos-arm64.zip</code> または <code>Pulse-&lt;version&gt;-macos-x64.zip</code> は、ディスクイメージではなくアプリ本体のアーカイブです。ダウンロード後に Finder でダブルクリックすると、展開されて Pulse.app が現れます。この場合も、展開した Pulse.app を <strong>Applications</strong> へ移動してから起動します。展開した場所でそのまま起動を続けると、後でファイルを整理したときにアプリも一緒に消えてしまう恐れがあります。DMG との違いは入口だけであり、Gatekeeper の承認、初回設定、更新の考え方は共通です。</p>
 <ol>
-<li>公式 Releases から <code>Pulse-&lt;version&gt;-macos-universal.zip</code> をダウンロードします。</li>
+<li>公式 Releases から、チップに合った <code>Pulse-&lt;version&gt;-macos-arm64.zip</code> または <code>Pulse-&lt;version&gt;-macos-x64.zip</code> をダウンロードします。</li>
 <li>Finder で ZIP をダブルクリックして展開し、中にある Pulse.app を確認します。</li>
 <li>Pulse.app を <strong>Applications</strong> フォルダーへドラッグします。コピーが終わるまで待ちます。</li>
 <li>まず Applications の Pulse を開いてブロックを記録し、方法 A、B、C のいずれかで承認します。</li>
@@ -217,13 +217,13 @@
 <h3>「壊れている」と表示されるとき</h3>
 <p>macOS では、場合によって「Pulse が壊れているため開けません」という趣旨のメッセージが出ることがあります。この表示だけを見て、アプリをゴミ箱へ入れてしまわないでください。通常は、ダウンロードが途中で止まった、不完全なファイルを受け取った、または隔離属性の扱いで起動が止まっている状態であり、再ダウンロードや隔離フラグの除去で解決することがあります。</p>
 <ul>
-<li><strong>削除しない:</strong> 壊れているという表示は、公式ファイルでも起こり得ます。まず、入手元が公式 Releases であるか、ファイル名が <code>Pulse-&lt;version&gt;-macos-universal.dmg</code> または <code>Pulse-&lt;version&gt;-macos-universal.zip</code> であるか確認します。</li>
+<li><strong>削除しない:</strong> 壊れているという表示は、公式ファイルでも起こり得ます。まず、入手元が公式 Releases であるか、ファイル名が <code>Pulse-&lt;version&gt;-macos-arm64.dmg</code>、<code>Pulse-&lt;version&gt;-macos-x64.dmg</code>、<code>Pulse-&lt;version&gt;-macos-arm64.zip</code>、<code>Pulse-&lt;version&gt;-macos-x64.zip</code> のいずれかであるか確認します。</li>
 <li><strong>ダウンロードの完全性を確認する:</strong> ブラウザのダウンロード一覧で、サイズが途中で止まっていないか見ます。不完全であれば、公式 Releases から再ダウンロードします。DMG がマウントできない場合も、再取得が最初の一手です。</li>
 <li><strong>Applications のコピーを作り直す:</strong> 展開やドラッグの途中でコピーが中断された可能性がある場合は、Applications の Pulse を取り除いてから、正常にダウンロードした DMG または ZIP から入れ直します。その際に、ダウンロード済みファイルは <code>PulseShared</code> や通常の保存先に残るため、アプリの入れ直しとは分けて考えます。</li>
 <li><strong>隔離フラグを取り除いて試す:</strong> 方法 C の <code>xattr -dr com.apple.quarantine /Applications/Pulse.app</code> を実行し、<code>xattr -l /Applications/Pulse.app</code> で <code>com.apple.quarantine</code> が残っていないか確認します。</li>
 <li><strong>ファイルサイズを比べる:</strong> Releases ページに表示されるファイル情報と、Finder で見たサイズが大きく食い違う場合は、再ダウンロードを優先します。ネットワークが不安定な場合は、安定した接続で取得し直してください。</li>
 </ul>
-<p>それでも起動しない場合は、macOS のバージョンとチップの種類、入手したファイル名、表示されたメッセージの全文を控えます。ユニバーサルビルドであるためチップの違いで別ファイルを選ぶ必要はありませんが、極端に古い macOS では、OS 側の機能差が影響することがあります。</p>
+<p>それでも起動しない場合は、macOS のバージョンとチップの種類、入手したファイル名、表示されたメッセージの全文を控えます。ビルドはチップごとに分かれているため、Apple Silicon の Mac には <code>arm64</code>、Intel の Mac には <code>x64</code> のファイルを選びます。極端に古い macOS では、OS 側の機能差が影響することがあります。</p>
 <h3>初回起動時の設定</h3>
 <p>Pulse が初めて起動したら、ダウンロードを始める前に基本設定を確認します。まず、<strong>Settings → General</strong> でダウンロードフォルダーを選びます。macOS の初期フォルダーは扱いやすい場所ですが、作業用に別フォルダーを作る場合は、そのフォルダーを指定します。選択したフォルダーへのアクセスを求める macOS の権限ダイアログが出た場合は、内容を確認して許可します。権限を後で変えたい場合は、<strong>System Settings → Privacy &amp; Security</strong> の Files and Folders や関連する許可項目で見直します。</p>
 <p>ダウンロードフォルダーとして <strong>Downloads</strong> フォルダー自体や、デスクトップ上のフォルダーを選んだ場合、macOS は Files and Folders の許可を求めることがあります。ここでは、Pulse がそのフォルダーへ保存できるようにする意味で承認します。外部ドライブを選ぶ場合は、取り外したときに保存先が見つからなくなる点に注意します。内蔵ストレージを既定にし、大きなファイルだけを個別に外付けへ移す方法が安定しています。</p>
@@ -243,7 +243,7 @@
 </ol>
 <p>ログイン項目に入れた場合でも、Pulse のトレイやウィンドウの扱いは macOS の通常のアプリと同じです。自動起動が不要な場合は、ログイン項目に入れない方が、起動時の負荷を抑えられます。ポート用のポータブルビルドを使う場合も、自動起動は有効になりません。</p>
 <h3>新しい版への更新方法</h3>
-<p>更新は、公式 Releases から新しい <code>Pulse-&lt;version&gt;-macos-universal.dmg</code> または <code>Pulse-&lt;version&gt;-macos-universal.zip</code> を入手し、Applications の Pulse を新しい版で置き換える形で行います。設定とタスク状態は <code>~/Library/Application Support/pulse-download-manager</code> に保存される <code>pulse-state.json</code> にあり、このフォルダーはアプリの入れ替えでは消えません。そのため、通常の更新では、ダウンロードフォルダーの指定、キュー、ウォッチ、購読といった状態は保持されます。</p>
+<p>更新は、公式 Releases から新しい版の <code>Pulse-&lt;version&gt;-macos-arm64.dmg</code>、<code>Pulse-&lt;version&gt;-macos-x64.dmg</code>、<code>Pulse-&lt;version&gt;-macos-arm64.zip</code> または <code>Pulse-&lt;version&gt;-macos-x64.zip</code> を入手し、Applications の Pulse を新しい版で置き換える形で行います。設定とタスク状態は <code>~/Library/Application Support/pulse-download-manager</code> に保存される <code>pulse-state.json</code> にあり、このフォルダーはアプリの入れ替えでは消えません。そのため、通常の更新では、ダウンロードフォルダーの指定、キュー、ウォッチ、購読といった状態は保持されます。</p>
 <ol>
 <li>更新前に Pulse を終了します。転送中のタスクがある場合は、完了させるか一時停止してから閉じます。</li>
 <li>公式 Releases から、新しい版の DMG または ZIP をダウンロードします。途中で止まったファイルを使わないため、完了を確認します。</li>
@@ -263,7 +263,7 @@
 </ul>
 <p>アンインストール自体は、ダウンロード済みファイルを消す操作ではありません。仕事で使う Mac から Pulse を取り除く場合でも、保存しておいたファイルは通常どおり残ります。そのため、アプリ削除前に、どのファイルを保持し、どのファイルを整理するかを分けて確認すると、取り違えを避けられます。</p>
 <h3>チップとファイルの確認</h3>
-<p>ダウンロードの前に、自分の Mac の種類を確認しておくと安心です。Apple メニューから <strong>About This Mac</strong> を開くと、Apple Silicon か Intel かが表示されます。Pulse の macOS ビルドはユニバーサルであるため、どちらの場合でも同じ <code>Pulse-&lt;version&gt;-macos-universal.dmg</code> または <code>Pulse-&lt;version&gt;-macos-universal.zip</code> を使えます。チップに合わせてファイルを選び直す必要はなく、Intel 版を Rosetta で動かす手続きも不要です。ファイル名に <code>universal</code> が含まれているかだけを確認し、公式 Releases から入手したものであることを確かめてください。</p>
+<p>ダウンロードの前に、自分の Mac の種類を確認しておくと安心です。Apple メニューから <strong>About This Mac</strong> を開くと、Apple Silicon か Intel かが表示されます。Pulse の macOS ビルドはチップごとに分かれているため、Apple Silicon の Mac には <code>Pulse-&lt;version&gt;-macos-arm64.dmg</code> または <code>Pulse-&lt;version&gt;-macos-arm64.zip</code>、Intel の Mac には <code>Pulse-&lt;version&gt;-macos-x64.dmg</code> または <code>Pulse-&lt;version&gt;-macos-x64.zip</code> を使います。Intel 版を Rosetta で動かす手続きは不要です。ファイル名にチップ種別が含まれているかを確認し、公式 Releases から入手したものであることを確かめてください。</p>
 <p>更新の直後は、保存先フォルダーへの macOS の許可が再確認される場合があります。特に、ダウンロードフォルダーとして <strong>Downloads</strong> やデスクトップ上のフォルダーを選んでいる場合は、Files and Folders の許可が求められることがあります。その場合は内容を確認して許可し、小さなダウンロードで保存できるか試します。通知許可も、OS のアップデート直後などに設定が初期化される場合があるため、<strong>System Settings → Notifications</strong> で Pulse の通知が許可されているか見直します。言語とテーマはアプリ側の設定であり、既定のまま日本語表示と好みの配色に合わせてから、日常のダウンロードへ移行すると分かりやすくなります。</p>
 <div class="doc-note">macOS での利用は、Applications への移動と Gatekeeper の一度きりの承認が要点です。初回は方法 A で承認し、更新時は新しいコピーへの再承認の可能性を念頭に置いてください。分からない点は <a href="#troubleshooting">トラブルシューティング</a> とあわせて確認できます。</div>
 
@@ -1236,7 +1236,7 @@ https://proxy.example.com:8443</code></pre>
 <tr><td><code>npm start</code></td><td>ビルドしたアプリを実行</td></tr>
 <tr><td><code>npm run dist:win</code></td><td>Windows NSIS インストーラーとポータブルビルドを作成</td></tr>
 <tr><td><code>npm run dist:linux</code></td><td>Linux AppImage と .deb パッケージを作成</td></tr>
-<tr><td><code>npm run dist:mac</code></td><td>macOS ユニバーサル DMG と ZIP を作成（macOS 上で実行）</td></tr>
+<tr><td><code>npm run dist:mac</code></td><td>macOS 用 Arm64 および x64 の DMG と ZIP を作成（macOS 上で実行）</td></tr>
 <tr><td><code>./gradlew assembleDebug</code> (<code>android/</code> 内)</td><td>Android APK をビルド（JDK 17 と Android SDK 35 が必要）</td></tr>
 </table>
 <p>ビルド出力は <code>dist/</code> に書き込まれます。署名済み Android リリースビルドには、キーストアを <code>android/app/pulse-release.keystore</code> に置き、<code>ANDROID_KEYSTORE_PASSWORD</code>、<code>ANDROID_KEY_PASSWORD</code>、<code>ANDROID_KEY_ALIAS</code> を設定して <code>./gradlew assembleRelease</code> を実行します。</p>
@@ -1282,12 +1282,12 @@ npm run dist:mac</code></pre>
 <tr><td><code>npm run dev</code></td><td>開発モードで起動する</td><td>画面とメインプロセスが同時に動くこと</td></tr>
 <tr><td><code>npm run typecheck</code></td><td>型チェックを行う</td><td>エラーなく終了すること</td></tr>
 <tr><td><code>npm run build</code> と <code>npm start</code></td><td>本番ビルドして実行する</td><td>ビルド済みアプリが起動すること</td></tr>
-<tr><td><code>npm run dist:mac</code></td><td>macOS ユニバーサル DMG と ZIP を作る</td><td>macOS 上で実行し、<code>dist/</code> を確認する</td></tr>
+<tr><td><code>npm run dist:mac</code></td><td>macOS 用 Arm64 および x64 の DMG と ZIP を作る</td><td>macOS 上で実行し、<code>dist/</code> を確認する</td></tr>
 <tr><td><code>./gradlew assembleDebug</code></td><td>Android デバッグ APK を作る</td><td>JDK 17 と Android SDK 35 が必要です</td></tr>
 </table>
 <h3>コツとよくある間違い</h3>
 <ul>
-<li><strong>Windows や Linux で macOS 配布物を期待しない:</strong> <code>npm run dist:mac</code> は macOS 上で実行するコマンドです。ユニバーサル DMG と ZIP は macOS でのビルドが前提になります。</li>
+<li><strong>Windows や Linux で macOS 配布物を期待しない:</strong> <code>npm run dist:mac</code> は macOS 上で実行するコマンドです。Arm64 と x64 の DMG と ZIP は macOS でのビルドが前提になります。</li>
 <li><strong>UI 文言を一つの言語だけで変えない:</strong> UI テキストを追加または変更する場合は、<code>src/renderer/src/i18n.ts</code> と <code>src/renderer/src/queueI18n.ts</code> の全 4 ロケール、および <code>extension/_locales/</code> の拡張機能ロケールを更新します。</li>
 <li><strong>プルリクエスト前に型チェックとビルドを通す:</strong> 変更は焦点を絞り、変更した動作を説明します。<code>npm run typecheck</code> と <code>npm run build</code> の実行は、レビューの負担を減らします。</li>
 <li><strong>秘密情報を成果物に混ぜない:</strong> Android のキーストア、環境変数、GitHub トークン、プロキシ認証情報は、ソースやスクリーンショットへ含めません。セキュリティ関連の報告は、公開 issue ではなくメンテナーへ非公開で連絡します。</li>
@@ -1305,7 +1305,7 @@ npm run dist:mac</code></pre>
 <p>Android の変更では、デスクトップとは別の確認が必要です。JDK 17 と Android SDK 35 を用意し、<code>android/</code> の中で <code>./gradlew assembleDebug</code> を実行します。署名済みリリースビルドでは、キーストアを <code>android/app/pulse-release.keystore</code> に置き、<code>ANDROID_KEYSTORE_PASSWORD</code>、<code>ANDROID_KEY_PASSWORD</code>、<code>ANDROID_KEY_ALIAS</code> を設定して <code>./gradlew assembleRelease</code> を実行します。キーストア自体やパスワードを公開リポジトリへ含めないことは、基本中の基本です。</p>
 <h3>よくある開発上の落とし穴</h3>
 <ul>
-<li><strong>macOS 配布物を他 OS で作ろうとする:</strong> <code>npm run dist:mac</code> は macOS 上で実行するコマンドであり、ユニバーサル DMG と ZIP の生成が前提です。</li>
+<li><strong>macOS 配布物を他 OS で作ろうとする:</strong> <code>npm run dist:mac</code> は macOS 上で実行するコマンドであり、Arm64 と x64 の DMG と ZIP の生成が前提です。</li>
 <li><strong>生成物を直接編集する:</strong> ビルド出力は <code>dist/</code> に書き込まれます。修正は <code>src/</code> や <code>extension/</code> のソース側で行い、再ビルドして確認します。</li>
 <li><strong>ロケールの更新漏れ:</strong> 画面文言の追加や変更では、四つのロケールと拡張機能ロケールまで目を届かせます。</li>
 <li><strong>任意バイナリの置き場所:</strong> <code>yt-dlp</code> と <code>ffmpeg</code> を同梱する場合は <code>resources/bin/</code> に置きます。同梱しない場合は、システムパスやユーザーデータからの検出が前提になります。</li>

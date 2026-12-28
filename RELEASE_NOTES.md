@@ -1,10 +1,10 @@
-<!-- release-version: 1.0.81 -->
-## ✨ What's Changed
+<!-- release-version: 1.0.82 -->
+## ✈ What's Changed
 
-- **Pulse Sync:** continue an unfinished direct HTTP download between desktop and Android over Pulse Share; only downloaded byte ranges move over the local network, every range is checksum-verified, origin validators are rechecked, and the receiver requests only the missing ranges.
-- **Browser extension and prompt:** auto-start matching single-file downloads without a popup, filter links by extension, and optionally keep only the selected links.
-- **Sidebar, queue and shortcuts:** organize tools into collapsible sections, add select-all, clear-selection and range selection shortcuts, bulk retry and schedule actions, and a free nightly queue preset.
-- **Usage and UI:** add date range and hour-of-day filters with up to 366 days of history, plus updated translations across English, Persian, Japanese and Russian.
-- **Security and storage:** allowlist imported settings, redact proxy credentials from exports, write state atomically with retry, reserve destination paths safely, and keep partial files sparse on Windows NTFS.
-- **Testing and CI:** add desktop and Android unit tests for Pulse Sync and run them in pull request checks.
-- **Downloads and docs:** refresh README download tables and release notes.
+- **Chrome Web Store fix:** the extension manifest no longer pins a public key, so the extension zip uploads to the Chrome Web Store; Pulse now derives the allowed extension origin from the installed extension ID and still validates the bridge handshake and the Firefox add-on ID.
+- **Browser extensions:** optimized Chrome and Firefox builds with a new options UI, a Firefox environment panel, safer popup rendering with DOM builders, and translated interface strings in English, Persian, Japanese and Russian.
+- **Download engine:** faster HTTP transfers with coalesced disk writes and no periodic fsync, safer redirect and Range handling that strips cross-origin auth headers and honors Retry-After, dynamic work stealing for lagging segments, and a sliced token bucket throttle.
+- **Security:** torrent trackers, webseeds and .torrent fetches are guarded against private, loopback and metadata IP targets; Pulse Share validates LAN peer IP and port and pins TLS certificates with trust-on-first-use; renderer and browser prompt windows run sandboxed; Android disables allowBackup to protect cookies and settings.
+- **Performance:** batched renderer task updates with memoized derivations, lazy-loaded non-English translations, minified builds with lazy-loaded views, a smaller application icon, macOS builds split into Arm64 and x64 packages, and Android ABI APK splits that cut the per-device APK size roughly in half.
+- **Testing and CI:** new unit tests for the network guard and Pulse Share security, plus faster and more reliable pull request checks.
+- **Downloads and docs:** refresh README download tables, website download links and release notes for the split macOS and Android packages.

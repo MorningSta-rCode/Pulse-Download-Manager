@@ -138,10 +138,10 @@
     </section>
 
     <section class="doc-section reveal" id="install-macos"><h2>Installing Pulse on macOS</h2>
-<p>This tutorial takes you from an empty Mac to a running Pulse, step by step. Pulse ships one <strong>universal build</strong> for macOS, so the same download runs on Apple silicon (M1, M2, M3, M4 and successors) and on Intel Macs. There is nothing to choose between architectures and no Rosetta translation involved: pick the file by format, not by chip.</p>
+<p>This tutorial takes you from an empty Mac to a running Pulse, step by step. Pulse ships <strong>separate native builds</strong> for macOS: <strong>arm64</strong> for Apple silicon (M1, M2, M3, M4 and successors) and <strong>x64</strong> for Intel Macs. Pick the file that matches your chip first, then the format; no Rosetta translation is involved.</p>
 <ul>
-<li><strong><code>Pulse-&lt;version&gt;-macos-universal.dmg</code></strong>: the standard installer image. Drag-and-drop install, then eject the image. Recommended for most people.</li>
-<li><strong><code>Pulse-&lt;version&gt;-macos-universal.zip</code></strong>: the app in an archive, without the DMG installer window. Handy if you deploy by script or prefer unzipping over mounting images.</li>
+<li><strong><code>Pulse-&lt;version&gt;-macos-arm64.dmg</code></strong> or <strong><code>Pulse-&lt;version&gt;-macos-x64.dmg</code></strong>: the standard installer image for Apple silicon or Intel. Drag-and-drop install, then eject the image. Recommended for most people.</li>
+<li><strong><code>Pulse-&lt;version&gt;-macos-arm64.zip</code></strong> or <strong><code>Pulse-&lt;version&gt;-macos-x64.zip</code></strong>: the app in an archive, without the DMG installer window. Handy if you deploy by script or prefer unzipping over mounting images.</li>
 </ul>
 <div class="doc-note">Download only from the official <a href="https://github.com/TheGreatAzizi/Pulse-Download-Manager/releases">Pulse releases page</a>. Current macOS builds are <strong>unsigned and not notarized</strong> (the build disables hardened runtime and notarization), so Gatekeeper will warn on first launch. That warning is expected for this build, and the approval steps below are a normal part of installing it, not a sign that anything is damaged.</div>
 <h3>Before you start</h3>
@@ -152,7 +152,7 @@
 </ul>
 <h3>Method 1: install from the DMG (recommended)</h3>
 <ol>
-<li>Download <code>Pulse-&lt;version&gt;-macos-universal.dmg</code> from the releases page.</li>
+<li>Download the <code>Pulse-&lt;version&gt;-macos-arm64.dmg</code> or <code>Pulse-&lt;version&gt;-macos-x64.dmg</code> that matches your chip from the releases page.</li>
 <li>Open the downloaded <code>.dmg</code>. A window appears with the <strong>Pulse</strong> app icon and an <strong>Applications</strong> shortcut.</li>
 <li>Drag the Pulse icon onto the <strong>Applications</strong> shortcut. This copies <code>Pulse.app</code> into your Applications folder, which is where macOS expects apps to live and where future updates will replace it cleanly.</li>
 <li>Eject the DMG image (the eject button next to its name in Finder sidebars, or drag it to the Trash). Ejecting is housekeeping, not installation; the copy in Applications is the real install.</li>
@@ -161,7 +161,7 @@
 </ol>
 <h3>Method 2: install from the ZIP archive</h3>
 <ol>
-<li>Download <code>Pulse-&lt;version&gt;-macos-universal.zip</code> and let Archive Utility unzip it (double-clicking usually works).</li>
+<li>Download the matching <code>Pulse-&lt;version&gt;-macos-arm64.zip</code> or <code>Pulse-&lt;version&gt;-macos-x64.zip</code> and let Archive Utility unzip it (double-clicking usually works).</li>
 <li>Drag the extracted <code>Pulse.app</code> into your <strong>Applications</strong> folder.</li>
 <li>Delete the ZIP afterwards if you like; the app bundle is self-contained.</li>
 <li>Launch Pulse from Applications and approve it with one of the methods below. Downloaded apps carry the same quarantine flag from the browser whether they arrived as DMG or ZIP, so the Gatekeeper steps are identical.</li>
@@ -203,7 +203,7 @@ open /Applications/Pulse.app</code></pre>
 <li>If you added Pulse to Login Items, remove it there: <strong>System Settings → General → Login Items</strong>.</li>
 <li>Optional clean slate: delete <code>~/Library/Application Support/pulse-download-manager</code>. Files you downloaded into your download folders are yours and are not touched by uninstalling the app.</li>
 </ol>
-<div class="doc-note">The one-sentence summary: download the universal DMG, drag Pulse to Applications, launch once, approve the unsigned build in Privacy &amp; Security (or remove quarantine in Terminal), and macOS will treat it like any other app from then on.</div>
+<div class="doc-note">The one-sentence summary: download the DMG for your chip, drag Pulse to Applications, launch once, approve the unsigned build in Privacy &amp; Security (or remove quarantine in Terminal), and macOS will treat it like any other app from then on.</div>
     </section>
 
     <section class="doc-section reveal" id="operating-systems"><h2>Operating systems</h2>
@@ -629,7 +629,7 @@ open /Applications/Pulse.app</code></pre>
 <h3>Tips and common mistakes</h3>
 <ul>
 <li><strong>Rate-limit errors are not repository errors.</strong> If listings suddenly empty out partway through an evening, your hourly budget is gone. Add the token or wait for the hour to reset.</li>
-<li><strong>Asset names are contracts.</strong> Pulse's own releases follow predictable patterns (<code>Pulse-Setup-*.exe</code>, <code>Pulse-*-macos-universal.dmg</code>, <code>Pulse-*-android.apk</code>). When browsing other projects, match the suffix for your platform instead of grabbing the first file listed.</li>
+<li><strong>Asset names are contracts.</strong> Pulse's own releases follow predictable patterns (<code>Pulse-Setup-*.exe</code>, <code>Pulse-*-macos-arm64.dmg</code>, <code>Pulse-*-android.apk</code>). When browsing other projects, match the suffix for your platform instead of grabbing the first file listed.</li>
 <li><strong>Source ZIPs are snapshots, not builds.</strong> A repository ZIP gives you code at a moment, not a ready-to-run installer. Use release assets when you want to run something tonight.</li>
 <li><strong>Private repositories need the token's access to match.</strong> A read-only token scoped narrowly will search public work beautifully and still (correctly) refuse private repositories it cannot see.</li>
 </ul>
@@ -831,7 +831,7 @@ open /Applications/Pulse.app</code></pre>
 <tr><td><code>npm start</code></td><td>Run the built app</td></tr>
 <tr><td><code>npm run dist:win</code></td><td>Build the Windows NSIS installer and portable build</td></tr>
 <tr><td><code>npm run dist:linux</code></td><td>Build the Linux AppImage and .deb package</td></tr>
-<tr><td><code>npm run dist:mac</code></td><td>Build the macOS universal DMG and ZIP (run on macOS)</td></tr>
+<tr><td><code>npm run dist:mac</code></td><td>Build the macOS Arm64 and x64 DMG and ZIP packages (run on macOS)</td></tr>
 <tr><td><code>./gradlew assembleDebug</code> (in <code>android/</code>)</td><td>Build the Android APK (needs JDK 17 and Android SDK 35)</td></tr>
 </table>
 <p>Build output is written to <code>dist/</code>. For a signed Android release build, place a keystore at <code>android/app/pulse-release.keystore</code>, set <code>ANDROID_KEYSTORE_PASSWORD</code>, <code>ANDROID_KEY_PASSWORD</code> and <code>ANDROID_KEY_ALIAS</code>, then run <code>./gradlew assembleRelease</code>.</p>
@@ -861,7 +861,7 @@ docs/         Screenshots and documentation assets
 <li>Run <code>npm run dev</code> for the development build with live reload. The app window opens against your real userData profile, so development state and daily-driver state are the same state; be careful with experimental settings.</li>
 <li>Run <code>npm run typecheck</code> before and after changes. Most cross-layer mistakes (a renamed IPC channel, a mismatched setting shape) surface here in seconds instead of at runtime.</li>
 <li>Run <code>npm run build</code> for the production bundle, then <code>npm start</code> to execute exactly what would ship.</li>
-<li>For packaging smoke tests, use the platform script: <code>npm run dist:win</code> (NSIS installer plus portable), <code>npm run dist:linux</code> (AppImage and .deb), or <code>npm run dist:mac</code> on a Mac (universal DMG and ZIP). Output lands in <code>dist/</code>.</li>
+<li>For packaging smoke tests, use the platform script: <code>npm run dist:win</code> (NSIS installer plus portable), <code>npm run dist:linux</code> (AppImage and .deb), or <code>npm run dist:mac</code> on a Mac (Arm64 and x64 DMG and ZIP). Output lands in <code>dist/</code>.</li>
 </ol>
 <h3>Android build path</h3>
 <p>The Android app lives in <code>android/</code> as a separate Gradle project. Install JDK 17 and Android SDK 35, then run <code>./gradlew assembleDebug</code> inside that folder for a sideloadable debug APK at <code>android/app/build/outputs/apk/debug/</code>. Release builds are produced by CI with a stable signing key from GitHub Secrets; locally, place your keystore at <code>android/app/pulse-release.keystore</code> and set <code>ANDROID_KEYSTORE_PASSWORD</code>, <code>ANDROID_KEY_PASSWORD</code> and <code>ANDROID_KEY_ALIAS</code> before running <code>./gradlew assembleRelease</code>. The release workflow reads the version from the root <code>package.json</code> and passes it through, so version bumps belong in one place.</p>

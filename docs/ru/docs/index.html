@@ -137,12 +137,12 @@
 
     <section class="doc-section reveal" id="install-macos"><h2>Установка на macOS</h2>
 <p>Этот раздел подробно проходит установку Pulse на macOS от скачивания до первого запуска и обратно, до удаления. Он дополняет короткие шаги в <a href="#getting-started">Начало работы</a> и <a href="#troubleshooting">Устранении неполадок</a> и объясняет, почему первый запуск на macOS выглядит иначе, чем на Windows и Linux.</p>
-<h3>Что скачивать: один универсальный файл для обоих типов Mac</h3>
-<p>Для macOS публикуются две универсальные сборки с именами вида <code>Pulse-&lt;version&gt;-macos-universal.dmg</code> и <code>Pulse-&lt;version&gt;-macos-universal.zip</code>, где вместо версии стоит номер текущего релиза. Слово universal означает, что внутри одного файла лежат нативные части сразу для Apple Silicon (чипы серий M) и Intel. Отдельные сборки для Intel и Apple Silicon скачивать не нужно, а Rosetta для Pulse не требуется и не нужна: программа запускается в родном коде на обеих архитектурах.</p>
+<h3>Что скачивать: файл под свой тип Mac</h3>
+<p>Для macOS публикуются отдельные нативные сборки: <code>arm64</code> для Apple Silicon (чипы серий M) и <code>x64</code> для Intel. Имена файлов имеют вид <code>Pulse-&lt;version&gt;-macos-arm64.dmg</code>, <code>Pulse-&lt;version&gt;-macos-x64.dmg</code>, <code>Pulse-&lt;version&gt;-macos-arm64.zip</code> и <code>Pulse-&lt;version&gt;-macos-x64.zip</code>, где вместо версии стоит номер текущего релиза. Скачивайте файл под свой чип; Rosetta для Pulse не требуется и не нужна: программа запускается в родном коде.</p>
 <p>DMG и ZIP это два способа доставки одного приложения <code>Pulse.app</code>. DMG удобнее для ручной установки перетаскиванием, ZIP для автоматики и скриптов. Файлы берите только с официальной страницы релизов <a href="https://github.com/TheGreatAzizi/Pulse-Download-Manager/releases">Releases на GitHub</a> и со <a href="../../#download">страницы загрузок</a> этого сайта. Сборки со сторонних зеркал могут быть устаревшими или изменёнными, а обрезанный при скачивании файл потом выглядит как повреждённое приложение, поэтому проверяйте размер.</p>
 <h3>Способ через DMG: установка по шагам</h3>
 <ol>
-<li>Скачайте <code>Pulse-&lt;version&gt;-macos-universal.dmg</code> и откройте его двойным щелчком, система смонтирует образ.</li>
+<li>Скачайте <code>Pulse-&lt;version&gt;-macos-arm64.dmg</code> или <code>Pulse-&lt;version&gt;-macos-x64.dmg</code> под свой чип и откройте его двойным щелчком, система смонтирует образ.</li>
 <li>Перетащите значок Pulse в папку <strong>Applications</strong> способом, который предлагает окно DMG.</li>
 <li>Дождитесь копирования и извлеките образ кнопкой извлечения в Finder, затем закройте окно и при желании удалите сам DMG файл.</li>
 <li>Запускайте Pulse из <strong>Applications</strong> или Launchpad, а не из окна DMG: приложение живёт именно в Applications.</li>
@@ -172,7 +172,7 @@
 <p>Если строки <code>com.apple.quarantine</code> в выводе больше нет, приложение открывается из Applications обычным способом. Применяйте команду только к Pulse с официального релиза.</p>
 <div class="doc-note">Сообщение «приложение повреждено» при неподписанной сборке чаще всего означает застрявший карантин или недокачанный файл, а не поломку. Не удаляйте приложение сразу: снимите карантин командами выше, а если ошибка повторяется, скачайте файл заново с официальной страницы релизов и проверьте его размер.</div>
 <h3>Чем отличается ZIP способ</h3>
-<p>Файл <code>Pulse-&lt;version&gt;-macos-universal.zip</code> после распаковки дает готовый <code>Pulse.app</code> без окна DMG. Перетащите приложение в <strong>Applications</strong> так же, как в DMG способе, затем подтвердите первый запуск способами A, B или C. ZIP удобен для скриптов и машин с политиками против монтирования образов, карантин после распаковки также проверяется командами xattr.</p>
+<p>Файл <code>Pulse-&lt;version&gt;-macos-arm64.zip</code> или <code>Pulse-&lt;version&gt;-macos-x64.zip</code> после распаковки дает готовый <code>Pulse.app</code> без окна DMG. Перетащите приложение в <strong>Applications</strong> так же, как в DMG способе, затем подтвердите первый запуск способами A, B или C. ZIP удобен для скриптов и машин с политиками против монтирования образов, карантин после распаковки также проверяется командами xattr.</p>
 <h3>Первый запуск: папка, разрешения, язык и тема</h3>
 <ol>
 <li>Откройте Pulse из Applications и в <strong>Settings → General</strong> выберите папку загрузок, убедитесь, что запись в нее разрешена.</li>
@@ -191,7 +191,7 @@
 <p>Удаление записи из Login Items отключает открытие при входе, само приложение при этом не удаляется.</p>
 <h3>Обновление без потери данных</h3>
 <ol>
-<li>Скачайте новую универсальную сборку с официальной страницы релизов и закройте Pulse.</li>
+<li>Скачайте новую сборку под свой чип с официальной страницы релизов и закройте Pulse.</li>
 <li>Перетащите новую копию в <strong>Applications</strong> и подтвердите замену существующей версии.</li>
 <li>Данные сохраняются: настройки и задачи лежат не внутри <code>Pulse.app</code>, а в <code>~/Library/Application Support/pulse-download-manager</code> (файл <code>pulse-state.json</code> внутри), замена приложения эту папку не трогает.</li>
 <li>Почасовая история трафика хранится отдельно в файле <code>pulse-usage.json</code> в той же папке и сохраняется 12 месяцев. Очистить её можно в любой момент в разделе <strong>Трафик → Очистить историю</strong>.</li>
@@ -825,7 +825,7 @@
 <tr><td><code>npm start</code></td><td>Запустить собранное приложение</td></tr>
 <tr><td><code>npm run dist:win</code></td><td>Собрать установщик Windows NSIS и портативную сборку</td></tr>
 <tr><td><code>npm run dist:linux</code></td><td>Собрать Linux AppImage и пакет .deb</td></tr>
-<tr><td><code>npm run dist:mac</code></td><td>Собрать универсальные DMG и ZIP для macOS (запускать на macOS)</td></tr>
+<tr><td><code>npm run dist:mac</code></td><td>Собрать DMG и ZIP для macOS Arm64 и x64 (запускать на macOS)</td></tr>
 <tr><td><code>./gradlew assembleDebug</code> (в <code>android/</code>)</td><td>Собрать Android APK (нужны JDK 17 и Android SDK 35)</td></tr>
 </table>
 <p>Результаты сборки пишутся в <code>dist/</code>. Для подписанной релизной сборки Android поместите keystore в <code>android/app/pulse-release.keystore</code>, задайте переменные окружения <code>ANDROID_KEYSTORE_PASSWORD</code>, <code>ANDROID_KEY_PASSWORD</code> и <code>ANDROID_KEY_ALIAS</code>, затем выполните <code>./gradlew assembleRelease</code>.</p>
