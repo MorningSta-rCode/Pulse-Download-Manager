@@ -190,14 +190,16 @@ export function safeJsonParse<T>(text: string, fallback: T): T {
 
 /** Shared token bucket applying the global speed limit across every HTTP segment. */
 export class GlobalThrottle {
+  private static readonly MAX_SLICE_MS = 50
+  private static readonly MAX_WAIT_MS = 2000
   private limit = 0
   private budget = 0
   private last = Date.now()
-  private chain: Promise<void> = Promise.resolve()
 
   setLimit(bytesPerSecond: number): void {
     this.limit = Math.max(0, bytesPerSecond)
     if (!this.limit) this.budget = 0
+    else this.budget = Math.max(-this.limit * 2, Math.min(this.limit, this.budget))
     this.last = Date.now()
   }
 
@@ -205,22 +207,22 @@ export class GlobalThrottle {
     return this.limit
   }
 
-  consume(bytes: number, signal?: AbortSignal): Promise<void> {
-    if (!this.limit) return Promise.resolve()
-    // Serialise consumption so the bucket stays accurate with many connections.
-    const run = this.chain.then(async () => {
-      if (!this.limit) return
-      const now = Date.now()
-      this.budget = Math.min(this.limit, this.budget + ((now - this.last) / 1000) * this.limit)
-      this.last = now
-      this.budget -= bytes
-      if (this.budget < 0) {
-        const wait = Math.min(2000, (-this.budget / this.limit) * 1000)
-        await sleep(wait, signal)
-      }
-    })
-    this.chain = run.catch(() => undefined)
-    return run
+  async consume(bytes: number, signal?: AbortSignal): Promise<void> {
+    if (!this.limit || bytes <= 0) return
+    const now = Date.now()
+    const elapsedSec = Math.max(0, (now - this.last) / 1000)
+    this.budget = Math.min(this.limit, this.budget + elapsedSec * this.limit)
+    this.last = now
+    this.budget -= bytes
+    if (this.budget >= 0) return
+    // Compute wait time synchronously so concurrent segments sleep in parallel
+    // instead of serializing behind a single promise chain.
+    let remainingMs = Math.min(GlobalThrottle.MAX_WAIT_MS, (-this.budget / this.limit) * 1000)
+    while (remainingMs > 0 && this.limit > 0) {
+      const slice = Math.min(GlobalThrottle.MAX_SLICE_MS, remainingMs)
+      await sleep(slice, signal)
+      remainingMs -= slice
+    }
   }
 }
 
