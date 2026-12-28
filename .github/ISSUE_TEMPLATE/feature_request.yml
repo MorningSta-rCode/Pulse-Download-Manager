@@ -42,8 +42,6 @@ body:
     attributes:
       label: Before submitting
       options:
-      options:
         - label: I searched existing issues and this is not a duplicate
           required: true
         - label: This fits Pulse's local-first, no-account design
-          required: true
