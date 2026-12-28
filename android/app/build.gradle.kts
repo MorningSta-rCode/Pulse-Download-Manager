@@ -33,6 +33,15 @@ android {
         }
     }
 
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "x86_64")
+            isUniversalApk = true
+        }
+    }
+
     // Stable release signing: CI decodes the keystore from GitHub Secrets
     // (ANDROID_KEYSTORE_BASE64 + passwords) so every published APK shares
     // one signature and installs as an update over previous versions.
