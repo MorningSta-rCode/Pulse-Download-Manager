@@ -70,6 +70,7 @@ export class Store {
   private timer: NodeJS.Timeout | null = null
   private writingPromise: Promise<void> | null = null
   private dirty = false
+  private tasksProvider: (() => DownloadTask[]) | null = null
   private retryCount = 0
   private disposed = false
   private static readonly MAX_RETRY = 5
@@ -126,8 +127,18 @@ export class Store {
   }
 
   set tasks(list: DownloadTask[]) {
+    this.tasksProvider = null
     this.data.tasks = list
     this.scheduleSave()
+  }
+
+  /**
+   * Defer collecting/sorting the task array until the debounced write actually runs,
+   * avoiding repeated array clones and sorts on high-frequency progress patches.
+   */
+  scheduleTasksSave(provider: () => DownloadTask[], delayMs = 2000): void {
+    this.tasksProvider = provider
+    this.scheduleSave(delayMs)
   }
 
   get settings(): Settings {
@@ -167,6 +178,10 @@ export class Store {
         while (this.dirty) {
           this.dirty = false
           try {
+            if (this.tasksProvider) {
+              this.data.tasks = this.tasksProvider()
+              this.tasksProvider = null
+            }
             const payload = JSON.stringify(
               { version: 1, tasks: this.data.tasks, settings: this.data.settings },
               null,

@@ -1,6 +1,7 @@
 import { app } from 'electron'
 import { promises as fs } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { writeFileAtomic } from './engines/httpValidation'
 import type {
   TaskKind,
   UsageAmount,
@@ -339,9 +340,7 @@ export class UsageStore {
     this.writeChain = this.writeChain.then(async () => {
       try {
         await fs.mkdir(dirname(this.file), { recursive: true })
-        const tmp = `${this.file}.tmp`
-        await fs.writeFile(tmp, payload, 'utf8')
-        await fs.rename(tmp, this.file)
+        await writeFileAtomic(this.file, payload)
       } catch (err) {
         console.error('[usage] save failed', err)
         if (this.version === version) {
