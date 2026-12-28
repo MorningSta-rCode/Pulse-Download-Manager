@@ -3,6 +3,8 @@ import { createReadStream, createWriteStream } from 'node:fs'
 import { promises as fs } from 'node:fs'
 import * as http from 'node:http'
 import * as https from 'node:https'
+import type { TLSSocket } from 'node:tls'
+import { isLanPeerIp, validSharePort, verifyOrPinCertFingerprint } from './shareSecurity'
 import * as os from 'node:os'
 import * as dgram from 'node:dgram'
 import { basename, extname, join } from 'node:path'
@@ -216,12 +218,31 @@ interface HttpJsonResult {
   json: Record<string, any>
 }
 
+function attachTlsPinning(
+  req: http.ClientRequest,
+  pinnedCerts: Map<string, string> | undefined,
+  peerKey: string
+): void {
+  if (!pinnedCerts) return
+  req.on('socket', (socket) => {
+    const tlsSocket = socket as TLSSocket
+    tlsSocket.once('secureConnect', () => {
+      const cert = tlsSocket.getPeerCertificate()
+      const check = verifyOrPinCertFingerprint(pinnedCerts, peerKey, cert?.fingerprint256)
+      if (!check.ok) {
+        req.destroy(new Error(check.reason || 'Peer TLS certificate verification failed'))
+      }
+    })
+  })
+}
+
 function httpRequestJson(
   method: string,
   urlStr: string,
   body: unknown,
   timeoutMs: number,
-  onRequest?: (req: http.ClientRequest) => void
+  onRequest?: (req: http.ClientRequest) => void,
+  pinnedCerts?: Map<string, string>
 ): Promise<HttpJsonResult> {
   return new Promise((resolve, reject) => {
     const url = new URL(urlStr)
@@ -256,6 +277,10 @@ function httpRequestJson(
         })
       }
     )
+    if (url.protocol === 'https:') {
+      const peerPort = url.port ? Number(url.port) : 443
+      attachTlsPinning(req, pinnedCerts, `${url.hostname}:${peerPort}`)
+    }
     onRequest?.(req)
     req.setTimeout(timeoutMs, () => req.destroy(new Error('Request timed out')))
     req.on('error', reject)
@@ -289,6 +314,7 @@ export class PulseShare {
     timer: NodeJS.Timeout
   } | null = null
   private lastEmit = 0
+  private pinnedPeerCerts = new Map<string, string>()
 
   constructor(opts: PulseShareOptions) {
     this.opts = opts
@@ -533,7 +559,8 @@ export class PulseShare {
 
   private upsertDevice(info: Record<string, any>, ip: string): ShareDevice | null {
     const fingerprint = typeof info.fingerprint === 'string' ? info.fingerprint : ''
-    if (!fingerprint || fingerprint === this.fingerprint || !ip) return null
+    if (!fingerprint || fingerprint === this.fingerprint || !ip || !isLanPeerIp(ip)) return null
+    const port = validSharePort(info.port) ?? SHARE_PORT
     const id = `${fingerprint}@${ip}`
     const device: ShareDevice = {
       id,
@@ -542,7 +569,7 @@ export class PulseShare {
       deviceType: typeof info.deviceType === 'string' ? info.deviceType : null,
       fingerprint,
       ip,
-      port: typeof info.port === 'number' ? info.port : SHARE_PORT,
+      port,
       protocol: info.protocol === 'https' ? 'https' : 'http',
       lastSeen: Date.now()
     }
@@ -576,16 +603,20 @@ export class PulseShare {
       return
     }
     if (typeof info.fingerprint !== 'string' || info.fingerprint === this.fingerprint) return
+    if (!isLanPeerIp(rinfo.address)) return
     this.upsertDevice(info, rinfo.address)
     if (info.announce === true) {
-      const port = typeof info.port === 'number' ? info.port : SHARE_PORT
+      const port = validSharePort(info.port)
+      if (port === null) return
       const protocol = info.protocol === 'https' ? 'https' : 'http'
       // Primary: HTTP register to the announcer.
       void httpRequestJson(
         'POST',
         `${protocol}://${rinfo.address}:${port}/api/localsend/v2/register`,
         this.info(),
-        2500
+        2500,
+        undefined,
+        this.pinnedPeerCerts
       ).catch(() => undefined)
       // Fallback: UDP reply.
       if (this.udp) {
@@ -604,7 +635,7 @@ export class PulseShare {
 
   async probeIp(ipRaw: string): Promise<boolean> {
     const ip = ipRaw.trim().replace(/^https?:\/\//, '').split(/[:/]/)[0]
-    if (!/^[a-zA-Z0-9.\-]+$/.test(ip)) return false
+    if (!/^[a-zA-Z0-9.:\-]+$/.test(ip) || !isLanPeerIp(ip)) return false
     try {
       const { status, json } = await httpRequestJson(
         'POST',
@@ -942,6 +973,9 @@ export class PulseShare {
   ): Promise<void> {
     const device = this.devices.get(deviceId)
     if (!device) throw new Error('Device is no longer nearby. Refresh and try again.')
+    if (!isLanPeerIp(device.ip) || validSharePort(device.port) === null) {
+      throw new Error('Peer address is outside the local network.')
+    }
     const valid: string[] = []
     for (const p of paths) {
       try {
@@ -1000,7 +1034,8 @@ export class PulseShare {
         105_000,
         (req) => {
           handle.req = req
-        }
+        },
+        this.pinnedPeerCerts
       )
       if (prepared.status === 403) {
         this.finishTransfer(transfer, 'rejected')
@@ -1085,6 +1120,10 @@ export class PulseShare {
           })
         }
       )
+      if (url.protocol === 'https:') {
+        const peerPort = url.port ? Number(url.port) : 443
+        attachTlsPinning(req, this.pinnedPeerCerts, `${url.hostname}:${peerPort}`)
+      }
       handle.req = req
       req.setTimeout(600_000, () => req.destroy(new Error('Upload timed out')))
       const stream = createReadStream(path)
