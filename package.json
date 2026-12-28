@@ -151,22 +151,29 @@
     "mac": {
       "icon": "icon.png",
       "category": "public.app-category.utilities",
+      "electronLanguages": [
+        "en",
+        "fa",
+        "ja",
+        "ru"
+      ],
       "target": [
         {
           "target": "dmg",
           "arch": [
-            "universal"
+            "arm64",
+            "x64"
           ]
         },
         {
           "target": "zip",
           "arch": [
-            "universal"
+            "arm64",
+            "x64"
           ]
         }
       ],
       "artifactName": "Pulse-${version}-macos-${arch}.${ext}",
-      "x64ArchFiles": "**/*.{node,bare}",
       "identity": null,
       "hardenedRuntime": false,
       "notarize": false

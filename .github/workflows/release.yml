@@ -91,8 +91,16 @@ jobs:
           if-no-files-found: error
 
   build-macos:
-    runs-on: macos-15-intel
+    runs-on: ${{ matrix.runner }}
     needs: verify-version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-15
+          - arch: x64
+            runner: macos-15-intel
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -114,16 +122,16 @@ jobs:
           npm run typecheck
           npm run build
 
-      - name: Package for macOS
+      - name: Package for macOS (${{ matrix.arch }})
         env:
           # No Apple signing certificate exists in CI, so build unsigned
           # instead of failing while looking for a signing identity.
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-        run: npx electron-builder --mac --publish never
+        run: npx electron-builder --mac --${{ matrix.arch }} --publish never
 
-      - name: Verify macOS artifacts
+      - name: Verify macOS artifacts (${{ matrix.arch }})
         run: |
-          ls -lh dist/*.dmg dist/*.zip
+          ls -lh dist/Pulse-*-macos-${{ matrix.arch }}.dmg dist/Pulse-*-macos-${{ matrix.arch }}.zip
           app_path=$(find dist -maxdepth 2 -name 'Pulse.app' -type d | head -n 1)
           if [ -z "$app_path" ]; then
             echo 'Pulse.app was not generated'
@@ -135,11 +143,11 @@ jobs:
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: pulse-mac
+          name: pulse-mac-${{ matrix.arch }}
           path: |
-            dist/Pulse-*-macos-*.dmg
-            dist/Pulse-*-macos-*.zip
-            dist/Pulse-*-macos-*.zip.blockmap
+            dist/Pulse-*-macos-${{ matrix.arch }}.dmg
+            dist/Pulse-*-macos-${{ matrix.arch }}.zip
+            dist/Pulse-*-macos-${{ matrix.arch }}.zip.blockmap
           if-no-files-found: error
 
   build-android:
@@ -318,7 +326,8 @@ jobs:
       - name: Download macOS artifacts
         uses: actions/download-artifact@v4
         with:
-          name: pulse-mac
+          pattern: pulse-mac-*
+          merge-multiple: true
           path: artifacts/mac
 
       - name: Download Android artifacts

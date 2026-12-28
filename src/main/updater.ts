@@ -74,16 +74,18 @@ function pickAsset(assets: UpdateAsset[], version: string): UpdateAsset | null {
     const arch = process.arch === 'arm64' ? 'arm64' : 'x64'
     return (
       find(`Pulse-${version}-macos-${arch}.dmg`) ||
-      find(`Pulse-${version}-macos-universal.dmg`) ||
-      assets.find(
-        (asset) =>
-          asset.name.startsWith(`Pulse-${version}-macos-`) && asset.name.endsWith('.dmg')
-      ) ||
       find(`Pulse-${version}-macos-${arch}.zip`) ||
+      find(`Pulse-${version}-macos-universal.dmg`) ||
       find(`Pulse-${version}-macos-universal.zip`) ||
       assets.find(
         (asset) =>
-          asset.name.startsWith(`Pulse-${version}-macos-`) && asset.name.endsWith('.zip')
+          asset.name.startsWith(`Pulse-${version}-macos-`) &&
+          asset.name.endsWith(`-${arch}.dmg`)
+      ) ||
+      assets.find(
+        (asset) =>
+          asset.name.startsWith(`Pulse-${version}-macos-`) &&
+          asset.name.endsWith(`-${arch}.zip`)
       ) ||
       null
     )
