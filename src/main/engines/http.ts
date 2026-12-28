@@ -6,7 +6,13 @@ import { currentProxy, fetchFromAdapter, proxiedFetch } from '../proxy'
 import { selectedNetworkAdapters } from '../network'
 import { markSparse } from '../sparseFile'
 import { syncHandle, writeAll } from './httpErrors'
-import { writeFileAtomic } from './httpValidation'
+import {
+  buildIfRangeHeader,
+  parseRetryAfterMs,
+  sanitizeRedirectHeaders,
+  validatePartialResponse,
+  writeFileAtomic
+} from './httpValidation'
 import { pulseSyncValidatorsMatch } from '@shared/pulseSync'
 import {
   GlobalThrottle,
@@ -64,6 +70,7 @@ interface HttpMeta {
 const META_SUFFIX = '.pulse-meta'
 const PART_SUFFIX = '.pulse-part'
 const MAX_RETRIES = 5
+const MAX_REDIRECTS = 10
 const EXPIRED_STATUSES = [401, 403, 404, 410]
 const LINK_EXPIRED_PREFIX = 'LINK_EXPIRED:'
 
@@ -104,6 +111,37 @@ export class HttpEngine {
     return { ...headers, ...(task.headers || {}) }
   }
 
+  private async fetchSafe(
+    url: string,
+    headers: Record<string, string>,
+    signal: AbortSignal,
+    adapter = ''
+  ): Promise<{ res: Response; finalUrl: string }> {
+    let currentUrl = url
+    let currentHeaders = { ...headers }
+    for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+      const init: RequestInit = {
+        headers: currentHeaders,
+        signal,
+        redirect: 'manual'
+      }
+      const res = adapter
+        ? await fetchFromAdapter(currentUrl, init, adapter)
+        : await proxiedFetch(currentUrl, init)
+      if (res.status >= 300 && res.status < 400) {
+        const location = res.headers.get('location')
+        if (!location) return { res, finalUrl: currentUrl }
+        await res.body?.cancel().catch(() => undefined)
+        const nextUrl = new URL(location, currentUrl).toString()
+        currentHeaders = sanitizeRedirectHeaders(currentUrl, nextUrl, currentHeaders)
+        currentUrl = nextUrl
+        continue
+      }
+      return { res, finalUrl: res.url || currentUrl }
+    }
+    throw new Error(`Too many redirects (>${MAX_REDIRECTS})`)
+  }
+
   async probe(
     url: string,
     headers: Record<string, string> = {},
@@ -119,17 +157,17 @@ export class HttpEngine {
       else opts.signal.addEventListener('abort', onExternalAbort, { once: true })
     }
     try {
-      const res = await proxiedFetch(url, {
-        headers: {
+      const { res, finalUrl } = await this.fetchSafe(
+        url,
+        {
           'User-Agent': userAgent || settings.userAgent,
           Accept: '*/*',
           'Accept-Encoding': 'identity',
           Range: 'bytes=0-0',
           ...headers
         },
-        signal: controller.signal,
-        redirect: 'follow'
-      })
+        controller.signal
+      )
       if (!res.ok && res.status !== 416) {
         await res.body?.cancel().catch(() => undefined)
         throw new Error(`HTTP ${res.status} ${res.statusText}`)
@@ -139,7 +177,7 @@ export class HttpEngine {
       const contentType = res.headers.get('content-type') || undefined
       let fileName =
         parseContentDisposition(res.headers.get('content-disposition')) ||
-        guessNameFromUrl(res.url || url)
+        guessNameFromUrl(finalUrl)
       if (!/\.[a-z0-9]{2,6}$/i.test(fileName)) {
         const ext = extFromMime(contentType)
         if (ext) fileName += ext
@@ -158,7 +196,7 @@ export class HttpEngine {
       }
       return {
         url,
-        finalUrl: res.url || url,
+        finalUrl,
         fileName,
         size,
         resumable,
@@ -516,24 +554,44 @@ export class HttpEngine {
         try {
           const ranged = state.resumable || seg.position > 0 || state.segments.length > 1
           const headers = { ...this.baseHeaders(task) }
-          if (ranged) headers.Range = `bytes=${seg.position}-${seg.end - 1}`
-
-          const init: RequestInit = {
-            headers,
-            signal: controller.signal,
-            redirect: 'follow'
+          if (ranged) {
+            headers.Range = `bytes=${seg.position}-${seg.end - 1}`
+            if (state.resumable && seg.position > 0) {
+              const ifRange = buildIfRangeHeader({
+                etag: state.etag ?? null,
+                lastModified: state.lastModified ?? null,
+                totalBytes: state.size
+              })
+              if (ifRange) headers['If-Range'] = ifRange
+            }
           }
+
           // Retries rotate through the adapters, so one unreachable interface
           // cannot stall a segment forever.
           const adapter = adapters.length
             ? adapters[(index + attempt) % adapters.length]
             : ''
-          const res = adapter
-            ? await fetchFromAdapter(state.finalUrl, init, adapter)
-            : await proxiedFetch(state.finalUrl, init)
+          const { res } = await this.fetchSafe(state.finalUrl, headers, controller.signal, adapter)
           if (res.status === 416) {
             await res.body?.cancel().catch(() => undefined)
             throw new Error('RANGE_CHANGED')
+          }
+          if (res.status === 429 || res.status === 503) {
+            const retryAfter = parseRetryAfterMs(res.headers.get('retry-after'))
+            await res.body?.cancel().catch(() => undefined)
+            if (retryAfter !== null) {
+              attempt++
+              if (attempt > MAX_RETRIES) {
+                throw new Error(`Connection ${index + 1} failed: HTTP ${res.status} ${res.statusText}`)
+              }
+              try {
+                await sleep(retryAfter, signal)
+              } catch {
+                return
+              }
+              continue
+            }
+            throw new Error(`HTTP ${res.status} ${res.statusText}`)
           }
           if (!res.ok) {
             await res.body?.cancel().catch(() => undefined)
@@ -541,6 +599,20 @@ export class HttpEngine {
               throw new Error(`${LINK_EXPIRED_PREFIX}${res.status}`)
             }
             throw new Error(`HTTP ${res.status} ${res.statusText}`)
+          }
+          if (res.status === 206 && ranged) {
+            const check = validatePartialResponse({
+              status: res.status,
+              contentRange: res.headers.get('content-range'),
+              contentLength: res.headers.get('content-length'),
+              expectedStart: seg.position,
+              expectedEnd: seg.end - 1,
+              expectedTotal: state.size
+            })
+            if (!check.ok) {
+              await res.body?.cancel().catch(() => undefined)
+              throw new Error('RANGE_CHANGED')
+            }
           }
           if (res.status === 200 && !state.resumable && seg.position > seg.start) {
             // Non-resumable server restarted from byte 0; rewind so we never splice bytes mid-file.
