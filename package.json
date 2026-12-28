@@ -57,7 +57,11 @@
     },
     "files": [
       "out/**/*",
-      "resources/**/*"
+      "!**/*.map",
+      "!**/*.d.{ts,cts,mts}",
+      "!**/*.{md,markdown}",
+      "!**/node_modules/*/{test,tests,__tests__,doc,docs,example,examples,bench,benchmark}/**/*",
+      "!**/*.{c,cc,cpp,h,hpp,cmake,gyp,gypi}"
     ],
     "asarUnpack": [
       "node_modules/koffi/**/*",
