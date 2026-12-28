@@ -1,4 +1,4 @@
-const { t, applyI18n, applyDirection, formatBytes, formatSpeed, escapeHtml } = PulseShared
+const { t, applyI18n, applyDirection, applyTheme, formatBytes, formatSpeed, escapeHtml } = PulseShared
 
 const els = {
   version: document.getElementById('version'),
@@ -29,6 +29,7 @@ let currentTab = null
 let toastTimer = null
 let pollTimer = null
 let lastMediaKey = ''
+let lastTasksKey = ''
 
 function send(message) {
   return new Promise((resolve) => {
@@ -64,6 +65,7 @@ function applyState(next) {
   els.sendPage.disabled = !connected || !currentTab || !/^https?:/i.test(currentTab.url || '')
   els.add.disabled = !connected
   els.takeover.checked = state.settings.takeover !== false
+  applyTheme(state.settings.theme)
   renderTasks(state.tasks || [])
   els.speed.textContent = connected && state.speed ? formatSpeed(state.speed) : ''
 }
@@ -72,6 +74,12 @@ function renderTasks(tasks) {
   const active = tasks.filter((task) =>
     ['queued', 'connecting', 'downloading'].includes(task.status)
   )
+  const key = active
+    .slice(0, 4)
+    .map((task) => `${task.id}:${task.status}:${task.downloaded}:${task.size}:${task.speed}`)
+    .join('|')
+  if (key === lastTasksKey) return
+  lastTasksKey = key
   els.taskList.innerHTML = ''
   els.empty.classList.toggle('hidden', active.length > 0)
   for (const task of active.slice(0, 4)) {
@@ -265,6 +273,12 @@ pollTimer = setInterval(() => {
   void loadMedia()
 }, 1800)
 
-window.addEventListener('unload', () => {
+window.addEventListener('pagehide', () => {
   if (pollTimer) clearInterval(pollTimer)
+})
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes.theme) {
+    applyTheme(changes.theme.newValue)
+  }
 })
