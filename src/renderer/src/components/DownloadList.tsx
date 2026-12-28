@@ -129,9 +129,10 @@ export function DownloadList(): React.JSX.Element {
   useEffect(() => {
     setSelectedIds((prev) => {
       if (prev.size === 0) return prev
+      const existing = new Set(tasks.map((task) => task.id))
       const next = new Set<string>()
       for (const id of prev) {
-        if (tasks.some((task) => task.id === id)) next.add(id)
+        if (existing.has(id)) next.add(id)
       }
       return next.size === prev.size ? prev : next
     })
@@ -274,20 +275,39 @@ export function DownloadList(): React.JSX.Element {
     { id: 'priority', label: t.detail.priority }
   ]
 
-  const pauseCandidates = [...selectedIds].some((id) => {
-    const task = tasks.find((item) => item.id === id)
-    return !!task && (isActive(task) || task.status === 'queued' || task.status === 'scheduled')
-  })
-  const resumeCandidates = [...selectedIds].some((id) => {
-    const task = tasks.find((item) => item.id === id)
-    return !!task && ['paused', 'error', 'canceled'].includes(task.status)
-  })
-  const retryCandidates = [...selectedIds].some((id) => {
-    const task = tasks.find((item) => item.id === id)
-    return !!task && ['error', 'canceled'].includes(task.status)
-  })
-  const anyPausable = tasks.some((task) => isActive(task) || task.status === 'queued')
-  const visibleSize = filtered.reduce((acc, task) => acc + (task.size || 0), 0)
+  const { pauseCandidates, resumeCandidates, retryCandidates } = useMemo(() => {
+    if (selectedIds.size === 0) {
+      return { pauseCandidates: false, resumeCandidates: false, retryCandidates: false }
+    }
+    const byId = new Map<string, DownloadTask>()
+    for (const task of tasks) byId.set(task.id, task)
+    let canPause = false
+    let canResume = false
+    let canRetry = false
+    for (const id of selectedIds) {
+      const task = byId.get(id)
+      if (!task) continue
+      if (!canPause && (isActive(task) || task.status === 'queued' || task.status === 'scheduled')) {
+        canPause = true
+      }
+      if (!canResume && (task.status === 'paused' || task.status === 'error' || task.status === 'canceled')) {
+        canResume = true
+      }
+      if (!canRetry && (task.status === 'error' || task.status === 'canceled')) {
+        canRetry = true
+      }
+      if (canPause && canResume && canRetry) break
+    }
+    return { pauseCandidates: canPause, resumeCandidates: canResume, retryCandidates: canRetry }
+  }, [selectedIds, tasks])
+  const anyPausable = useMemo(
+    () => tasks.some((task) => isActive(task) || task.status === 'queued'),
+    [tasks]
+  )
+  const visibleSize = useMemo(
+    () => filtered.reduce((acc, task) => acc + (task.size || 0), 0),
+    [filtered]
+  )
 
   return (
     <section className="flex min-h-0 flex-1 flex-col">
