@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script>document.documentElement.classList.add('js');setTimeout(function(){if(!window.__pulseReady){document.documentElement.classList.add('reveal-failsafe')}},3500);</script>
+<title>Privacy Policy | Pulse Download Manager</title>
+<meta name="description" content="Privacy policy for the Pulse Download Manager browser extension: no remote backend, no analytics or telemetry, no ads, and no selling or sharing of user data.">
+<link rel="canonical" href="https://thegreatazizi.github.io/Pulse-Download-Manager/privacy/">
+<link rel="alternate" hreflang="en" href="https://thegreatazizi.github.io/Pulse-Download-Manager/privacy/">
+<link rel="alternate" hreflang="fa" href="https://thegreatazizi.github.io/Pulse-Download-Manager/fa/privacy/">
+<link rel="alternate" hreflang="ja" href="https://thegreatazizi.github.io/Pulse-Download-Manager/ja/privacy/">
+<link rel="alternate" hreflang="ru" href="https://thegreatazizi.github.io/Pulse-Download-Manager/ru/privacy/">
+<link rel="alternate" hreflang="x-default" href="https://thegreatazizi.github.io/Pulse-Download-Manager/privacy/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Pulse Download Manager">
+<meta property="og:title" content="Privacy Policy | Pulse Download Manager">
+<meta property="og:description" content="Privacy policy for the Pulse Download Manager browser extension: no remote backend, no analytics or telemetry, no ads, and no selling or sharing of user data.">
+<meta property="og:url" content="https://thegreatazizi.github.io/Pulse-Download-Manager/privacy/">
+<meta property="og:image" content="https://thegreatazizi.github.io/Pulse-Download-Manager/screenshots/final/main-dark.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Privacy Policy | Pulse Download Manager">
+<meta name="twitter:description" content="Privacy policy for the Pulse Download Manager browser extension: no remote backend, no analytics or telemetry, no ads, and no selling or sharing of user data.">
+<meta name="twitter:image" content="https://thegreatazizi.github.io/Pulse-Download-Manager/screenshots/final/main-dark.png">
+<link rel="icon" type="image/png" href="../assets/icon.png">
+<link rel="preconnect" href="https://api.github.com">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Manrope:wght@800&family=Noto+Sans+JP:wght@400;700;900&family=Sora:wght@700;800&family=Vazirmatn:wght@400;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../assets/chat.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebPage","name":"Privacy Policy | Pulse Download Manager","url":"https://thegreatazizi.github.io/Pulse-Download-Manager/privacy/","inLanguage":"en","isPartOf":{"@type":"WebSite","name":"Pulse Download Manager","url":"https://thegreatazizi.github.io/Pulse-Download-Manager/"}}
+</script>
+</head>
+<body>
+<a class="skip-link" href="#overview">Skip to the privacy policy</a>
+
+<div class="aurora" aria-hidden="true"><span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span></div>
+<div class="grid-overlay" aria-hidden="true"></div>
+<div class="cursor-glow" aria-hidden="true"></div>
+<div class="scroll-progress" aria-hidden="true"></div>
+
+<header>
+  <div class="wrap nav">
+    <a class="brand" href="../"><img src="../assets/icon.png" alt="Pulse logo">Pulse</a>
+    <nav class="nav-links" aria-label="Main">
+      <a href="../#features">Features</a>
+      <a href="../#screenshots">Screenshots</a>
+      <a href="../#download">Download</a>
+      <a href="../docs/">Documentation</a>
+      <a href="../#support">Support</a>
+    </nav>
+    <nav class="langs" aria-label="Language"><a class="active" href="./" aria-current="page">English</a><a data-lang-link href="../fa/privacy/">فارسی</a><a data-lang-link href="../ja/privacy/">日本語</a><a data-lang-link href="../ru/privacy/">Русский</a></nav>
+    <a class="btn btn-ghost nav-cta" href="https://github.com/TheGreatAzizi/Pulse-Download-Manager" target="_blank" rel="noopener">GitHub</a>
+  </div>
+</header>
+
+<main>
+  <div class="wrap docs-hero">
+    <span class="badge"><span class="dot"></span>Privacy</span>
+    <h1>Privacy Policy</h1>
+    <p class="lead">How the Pulse Download Manager browser extension handles your data: everything stays on your device.</p>
+    <p class="hero-meta">Last updated: December 29, 2026</p>
+  </div>
+
+  <div class="wrap docs-layout">
+    <aside class="docs-side">
+      <h3>Contents</h3>
+      <nav>
+        <a href="#overview">Overview</a>
+        <a href="#local-communication">Local communication only</a>
+        <a href="#permissions">Permissions used and why</a>
+        <a href="#data-retention">Data retention and control</a>
+        <a href="#contact">Contact</a>
+      </nav>
+    </aside>
+    <div class="docs-content">
+      <section class="doc-section reveal" id="overview">
+        <h2>Overview</h2>
+        <p>The Pulse Download Manager browser extension is a local-first companion to the Pulse desktop application. It does not operate any remote backend, does not collect analytics or telemetry, does not display ads, and never sells or shares user data with third parties.</p>
+      </section>
+
+      <section class="doc-section reveal" id="local-communication">
+        <h2>Local communication only</h2>
+        <p>All requests sent by the extension go exclusively over a local WebSocket connection to <code>ws://127.0.0.1</code> on ports <code>19527</code> through <code>19530</code> on your own computer. Nothing leaves your device through any extension-controlled server.</p>
+      </section>
+
+      <section class="doc-section reveal" id="permissions">
+        <h2>Permissions used and why</h2>
+        <ul>
+          <li><strong>storage</strong>: Saves your preferences and local counters in <code>chrome.storage.local</code>, and temporarily stores detected tab stream URLs in <code>chrome.storage.session</code>.</li>
+          <li><strong>downloads</strong>: Intercepts newly started browser downloads when takeover mode is enabled and forwards them to Pulse. If Pulse is offline or rejects a link, the browser download resumes.</li>
+          <li><strong>contextMenus</strong>: Adds right-click menu items to send links, images, media, selections, pages, or detected streams to Pulse.</li>
+          <li><strong>tabs</strong>: Reads the active tab URL and title when you send the current page or a detected stream, clears cached streams on navigation or tab close, and opens the extensions page when requested.</li>
+          <li><strong>scripting</strong>: Reads links inside your text selection or on the current page only when you trigger those context menu commands.</li>
+          <li><strong>webRequest</strong>: Checks network requests (limited to <code>xmlhttprequest</code>, <code>media</code>, and <code>other</code>) locally to detect playable HLS/DASH stream playlists. Can be turned off in Settings.</li>
+          <li><strong>cookies</strong>: When enabled in Settings, reads cookies for the target URL (and YouTube session cookies for signed-in videos) so your local Pulse desktop app can complete authenticated downloads you initiated. Never sent to any external service.</li>
+          <li><strong>notifications</strong>: Optionally shows desktop notifications when a download is sent or fails.</li>
+          <li><strong>alarms</strong>: Periodically checks whether the local Pulse desktop app is running so the bridge reconnects automatically.</li>
+        </ul>
+      </section>
+
+      <section class="doc-section reveal" id="data-retention">
+        <h2>Data retention and control</h2>
+        <p>Preferences and counters stay in your browser's local storage until you reset them, clear site or extension data, or uninstall the extension. You can disable cookie forwarding, stream capture, notifications, badge feedback, and context menus at any time on the Settings page.</p>
+      </section>
+
+      <section class="doc-section reveal" id="contact">
+        <h2>Contact</h2>
+        <p>Questions or security reports can be opened on <a href="https://github.com/TheGreatAzizi/Pulse-Download-Manager/issues" target="_blank" rel="noopener">GitHub Issues</a>.</p>
+      </section>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <div style="display:flex;align-items:center;gap:10px">
+      <img src="../assets/icon.png" alt="" width="26" height="26" style="border-radius:7px">
+      <span>© <span data-year></span> Pulse Download Manager · GPL-3.0-or-later</span>
+    </div>
+    <nav aria-label="Footer">
+      <a href="https://github.com/TheGreatAzizi/Pulse-Download-Manager" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://github.com/TheGreatAzizi/Pulse-Download-Manager/releases" target="_blank" rel="noopener">Releases</a>
+      <a href="https://github.com/TheGreatAzizi/Pulse-Download-Manager/issues" target="_blank" rel="noopener">Report a problem</a>
+      <a href="../docs/">Documentation</a>
+      <a href="./" aria-current="page">Privacy</a>
+      <span class="lang-switch"><strong>English</strong> ·
+      <a data-lang-link href="../fa/privacy/">فارسی</a> ·
+      <a data-lang-link href="../ja/privacy/">日本語</a> ·
+      <a data-lang-link href="../ru/privacy/">Русский</a></span>
+    </nav>
+  </div>
+</footer>
+
+<div id="toast" role="status" aria-live="polite">Address copied</div>
+
+<script src="../assets/site.js" defer></script>
+<script src="../assets/chat.js" defer></script>
+</body>
+</html>
