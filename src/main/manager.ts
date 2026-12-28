@@ -475,7 +475,7 @@ export class DownloadManager implements EngineHost {
       this.queueHold.delete(task.id)
       task.heldByQueue = false
     }
-    this.persistSoon()
+    this.persistSoon(previousStatus !== task.status ? 250 : 2500)
     this.emit({ type: 'task:update', task })
     if (wasCompleted !== (task.status === 'completed')) this.emitStats(true)
     if (previousStatus !== task.status) {
@@ -1047,8 +1047,8 @@ export class DownloadManager implements EngineHost {
     return (orders.length ? Math.max(...orders) : 0) + 1
   }
 
-  private persistSoon(): void {
-    this.store.tasks = this.list()
+  private persistSoon(delayMs = 700): void {
+    this.store.scheduleTasksSave(() => this.list(), delayMs)
   }
 
   private schedule(): void {
@@ -2328,6 +2328,7 @@ export class DownloadManager implements EngineHost {
       // Re-arm periodically so DST and manual clock changes do not drift.
       this.armQueueTimer()
     }
+    let monthlyDelta = 0
     for (const task of this.tasks.values()) {
       const last = this.lastDownloaded.get(task.id) ?? task.downloaded
       const isActive = task.status === 'downloading'
@@ -2336,8 +2337,7 @@ export class DownloadManager implements EngineHost {
       // Count every byte that moves, including the final progress jump that
       // arrives with a completion patch before the next tick.
       if (delta > 0 && !isFtpUpload) {
-        const settings = this.store.settings
-        this.store.patchSettings({ monthlyDownloadUsed: settings.monthlyDownloadUsed + delta })
+        monthlyDelta += delta
       }
       if (isActive) {
         // Exponential smoothing keeps the readout from jumping around.
@@ -2379,6 +2379,10 @@ export class DownloadManager implements EngineHost {
       }
       this.lastDownloaded.set(task.id, task.downloaded)
       if (task.kind === 'torrent') this.lastUploaded.set(task.id, task.torrent?.uploaded || 0)
+    }
+    if (monthlyDelta > 0) {
+      const settings = this.store.settings
+      this.store.patchSettings({ monthlyDownloadUsed: settings.monthlyDownloadUsed + monthlyDelta })
     }
     this.emitStats(false, now)
     this.enforceQuota()
