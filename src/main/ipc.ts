@@ -13,12 +13,16 @@ import type {
   FtpConnectInput,
   LmsAccountInput,
   MainEvent,
+  McpClientConfigs,
+  McpStatus,
   Settings,
   UpdateInfo
 } from '@shared/types'
 import { IP } from '@shared/ipc'
-import { parseProxy } from '@shared/proxy'
 import type { DownloadManager } from './manager'
+import { generateMcpToken } from './mcp/tokens'
+import { redactText } from './mcp/redact'
+import { buildSettingsExportPayload, pickImportableSettings } from './settingsTransfer'
 import { isAutoStartSupported } from './autostart'
 import { listNetworkAdapters } from './network'
 import { getGithubRepo, searchGithubRepos } from './github'
@@ -51,11 +55,18 @@ interface BrowserIpc {
   promptResize: (height: number) => void
 }
 
+interface McpIpc {
+  status(): McpStatus
+  configs(): McpClientConfigs
+  onSettings(settings: Settings): Promise<void>
+}
+
 export function registerIpc(
   manager: DownloadManager,
   getWindow: () => BrowserWindow | null,
   browser: BrowserIpc,
-  share: PulseShare
+  share: PulseShare,
+  mcp: McpIpc
 ): void {
   const handle = (channel: string, fn: (...args: any[]) => any): void => {
     ipcMain.handle(channel, async (_event, ...args) => {
@@ -128,7 +139,7 @@ export function registerIpc(
       statePath: join(app.getPath('userData'), 'pulse-state.json'), downloadDir: data.settings.downloadDir, freeDisk,
       tasks: data.tasks.length, active: data.tasks.filter((task) => ['connecting', 'downloading', 'verifying'].includes(task.status)).length,
       queued: data.tasks.filter((task) => ['queued', 'scheduled'].includes(task.status)).length,
-      errors: data.tasks.filter((task) => task.status === 'error').slice(0, 30).map(({ name, error, updatedAt }) => ({ name, error: error || '', updatedAt })),
+      errors: data.tasks.filter((task) => task.status === 'error').slice(0, 30).map(({ name, error, updatedAt }) => ({ name, error: redactText(error || ''), updatedAt })),
       torrentEngine: data.stats.torrentEngine, ytdlp: data.stats.ytdlp, ffmpeg: data.stats.ffmpeg,
       proxyConfigured: !!data.settings.proxy
     }
@@ -208,9 +219,20 @@ export function registerIpc(
 
   handle(IP.clearUsage, () => manager.clearUsage())
 
-  handle(IP.updateSettings, (patch: Partial<Settings>) => {
+  handle(IP.updateSettings, async (patch: Partial<Settings>) => {
     const settings = manager.updateSettings(patch)
     browser.onSettings(settings)
+    await mcp.onSettings(settings)
+    return settings
+  })
+
+  handleQuiet(IP.mcpStatus, () => mcp.status())
+
+  handleQuiet(IP.mcpConfigs, () => mcp.configs())
+
+  handle(IP.mcpRotateToken, async () => {
+    const settings = manager.updateSettings({ mcpToken: generateMcpToken() })
+    await mcp.onSettings(settings)
     return settings
   })
 
@@ -325,18 +347,7 @@ export function registerIpc(
       filters: [{ name: 'JSON files', extensions: ['json'] }]
     })
     if (result.canceled || !result.filePath) return false
-    const settings = { ...manager.settings() }
-    delete (settings as Partial<typeof settings>).cookiesFile
-    delete (settings as Partial<typeof settings>).githubToken
-    // Strip embedded proxy credentials before writing an exported settings file.
-    if (settings.proxy) {
-      const parsed = parseProxy(settings.proxy)
-      settings.proxy =
-        parsed.ok && parsed.proxy
-          ? `${parsed.proxy.scheme}://${parsed.proxy.host.includes(':') ? `[${parsed.proxy.host}]` : parsed.proxy.host}:${parsed.proxy.port}`
-          : ''
-    }
-    const payload = { format: 'pulse-settings', version: 1, exportedAt: new Date().toISOString(), settings }
+    const payload = buildSettingsExportPayload(manager.settings())
     await writeFile(result.filePath, JSON.stringify(payload, null, 2), 'utf8')
     return true
   })
@@ -355,47 +366,10 @@ export function registerIpc(
     }
     // Strict allowlist: never import executable paths (ytDlpPath, ffmpegPath), credential files,
     // GitHub tokens, or destination directories from untrusted JSON.
-    const IMPORTABLE_SETTING_KEYS = new Set([
-      'maxConcurrent',
-      'connections',
-      'globalSpeedLimit',
-      'language',
-      'theme',
-      'clipboardWatch',
-      'notifyOnComplete',
-      'ytdlpAutoCheck',
-      'torrentPort',
-      'seedAfterComplete',
-      'torrentUploadLimit',
-      'torrentSeedRatio',
-      'torrentRssFeeds',
-      'nyaaWatchlist',
-      'podcastSubscriptions',
-      'proxy',
-      'userAgent',
-      'autoResume',
-      'autoRetry',
-      'launchAtStartup',
-      'startMinimized',
-      'browserIntegration',
-      'browserAutoStart',
-      'browserAutoStartMaxMb',
-      'browserAutoStartExts',
-      'multiNetwork',
-      'networkAdapters',
-      'queues',
-      'defaultQueueId',
-      'focusMode',
-      'shutdownWhenDone',
-      'autoOrganize',
-      'organizeRules',
-      'monthlyDownloadLimit'
-    ])
-    const safe: Record<string, unknown> = {}
-    for (const [key, value] of Object.entries(parsed.settings)) {
-      if (IMPORTABLE_SETTING_KEYS.has(key)) safe[key] = value
-    }
-    return manager.updateSettings(safe as Partial<Settings>)
+    const settings = manager.updateSettings(pickImportableSettings(parsed.settings))
+    browser.onSettings(settings)
+    await mcp.onSettings(settings)
+    return settings
   })
 
   handle(IP.revealDir, (dir: string) => manager.revealDir(dir))

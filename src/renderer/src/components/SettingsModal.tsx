@@ -8,6 +8,8 @@ import {
   Cpu,
   Download,
   ExternalLink,
+  Eye,
+  EyeOff,
   FolderOpen,
   Gauge,
   Globe2,
@@ -18,6 +20,7 @@ import {
   Monitor,
   Moon,
   Network,
+  Plug,
   RefreshCw,
   Settings2,
   ShieldCheck,
@@ -28,10 +31,12 @@ import {
 import type {
   LmsAccountSummary,
   LmsAuthProfile,
+  McpStatus,
   OrganizeRule,
   Settings,
   YtdlpUpdateInfo
 } from '@shared/types'
+import { DEFAULT_MCP_PORT, isValidMcpPort, mcpEndpoint } from '@shared/mcp'
 import { parseProxy, proxyEndpoint } from '@shared/proxy'
 import { useApp, type SettingsTab } from '../state'
 import { loadDict } from '../i18n'
@@ -93,6 +98,13 @@ export function SettingsModal(): React.JSX.Element {
   const [accountMessages, setAccountMessages] = useState<
     Record<string, { level: 'ok' | 'error'; text: string } | undefined>
   >({})
+  const [mcpStatus, setMcpStatus] = useState<McpStatus | null>(null)
+  const [mcpStatusLoading, setMcpStatusLoading] = useState(false)
+  const [mcpStatusFailed, setMcpStatusFailed] = useState(false)
+  const [mcpTokenVisible, setMcpTokenVisible] = useState(false)
+  const [mcpBusy, setMcpBusy] = useState<
+    'copyToken' | 'rotateToken' | 'httpConfig' | 'stdioConfig' | null
+  >(null)
 
   useEffect(() => {
     if (!settingsOpen) return
@@ -100,6 +112,8 @@ export function SettingsModal(): React.JSX.Element {
     setRssFeeds(settings.torrentRssFeeds || [])
     setAutoExtDraft((settings.browserAutoStartExts ?? ['pdf', 'doc', 'docx', 'zip', 'rar']).join(', '))
     setTab(settingsTab)
+    setMcpTokenVisible(false)
+    setMcpBusy(null)
     setCustomLimit(
       settings.globalSpeedLimit ? String(+(settings.globalSpeedLimit / (1024 * 1024)).toFixed(2)) : ''
     )
@@ -129,6 +143,28 @@ export function SettingsModal(): React.JSX.Element {
       })
       .finally(() => {
         if (alive) setAccountsLoading(false)
+      })
+    return () => {
+      alive = false
+    }
+  }, [settingsOpen, tab])
+
+  useEffect(() => {
+    if (!settingsOpen || tab !== 'mcp') return
+    let alive = true
+    setMcpStatus(null)
+    setMcpStatusFailed(false)
+    setMcpStatusLoading(true)
+    window.pulse
+      .mcpStatus()
+      .then((status) => {
+        if (alive) setMcpStatus(status)
+      })
+      .catch(() => {
+        if (alive) setMcpStatusFailed(true)
+      })
+      .finally(() => {
+        if (alive) setMcpStatusLoading(false)
       })
     return () => {
       alive = false
@@ -194,6 +230,11 @@ export function SettingsModal(): React.JSX.Element {
     }
     if (merged.organizeRules.some((rule) => !rule.folder.trim())) {
       pushToast('error', t.settings.general.invalidRule)
+      return
+    }
+    if (!isValidMcpPort(merged.mcpPort)) {
+      pushToast('error', t.settings.mcp.invalidPort)
+      setTab('mcp')
       return
     }
     patchSettings({ ...draft, proxy: proxy.proxy?.url ?? '' })
@@ -286,6 +327,50 @@ export function SettingsModal(): React.JSX.Element {
     if (!text) return
     await window.pulse.writeClipboard(text)
     pushToast('success', t.settings.tools.diagnosticsCopied)
+  }
+
+  const copyMcpToken = async (): Promise<void> => {
+    if (!merged.mcpToken) return
+    setMcpBusy('copyToken')
+    try {
+      await window.pulse.writeClipboard(merged.mcpToken)
+      pushToast('success', t.settings.mcp.tokenCopied)
+    } catch {
+      pushToast('error', t.settings.mcp.tokenCopyFailed)
+    } finally {
+      setMcpBusy(null)
+    }
+  }
+
+  const rotateMcpToken = async (): Promise<void> => {
+    setMcpBusy('rotateToken')
+    try {
+      const next = await window.pulse.mcpRotateToken()
+      set('mcpToken', next.mcpToken)
+      pushToast('success', t.settings.mcp.tokenRotated)
+    } catch {
+      pushToast('error', t.settings.mcp.rotateFailed)
+    } finally {
+      setMcpBusy(null)
+    }
+  }
+
+  const copyMcpConfig = async (kind: 'http' | 'stdio'): Promise<void> => {
+    setMcpBusy(kind === 'http' ? 'httpConfig' : 'stdioConfig')
+    try {
+      const configs = await window.pulse.mcpConfigs()
+      await window.pulse.writeClipboard(kind === 'http' ? configs.http : configs.stdio)
+      pushToast(
+        'success',
+        kind === 'http'
+          ? t.settings.mcp.httpConfigCopied
+          : t.settings.mcp.stdioConfigCopied
+      )
+    } catch {
+      pushToast('error', t.settings.mcp.configFailed)
+    } finally {
+      setMcpBusy(null)
+    }
   }
 
   const reloadAccounts = async (): Promise<void> => {
@@ -436,12 +521,16 @@ export function SettingsModal(): React.JSX.Element {
     { id: 'proxy', label: t.settings.tabs.proxy, icon: <Network size={15} /> },
     { id: 'appearance', label: t.settings.tabs.appearance, icon: <Monitor size={15} /> },
     { id: 'tools', label: t.settings.tabs.tools, icon: <Wrench size={15} /> },
+    { id: 'mcp', label: t.settings.tabs.mcp, icon: <Plug size={15} /> },
     { id: 'accounts', label: t.settings.tabs.accounts, icon: <KeyRound size={15} /> },
     { id: 'about', label: t.settings.tabs.about, icon: <Info size={15} /> }
   ]
 
   const ytdlp = stats?.ytdlp
   const ffmpeg = stats?.ffmpeg
+  const mcpEndpointUrl =
+    mcpStatus?.endpoint ??
+    mcpEndpoint(isValidMcpPort(merged.mcpPort) ? merged.mcpPort : DEFAULT_MCP_PORT)
 
   return (
     <Modal open={settingsOpen} onClose={() => setSettingsOpen(false)} width={1060} className="flex h-[760px] max-h-[90vh] flex-col" label={t.settings.title}>
@@ -1434,6 +1523,215 @@ export function SettingsModal(): React.JSX.Element {
                 <button type="button" className="btn btn-soft mt-2 h-8 px-2.5 text-[11px]" onClick={() => void copyDiagnostics()} disabled={diagnosticsLoading}>
                   <Copy size={11} />{t.settings.tools.copyDiagnostics}
                 </button>
+              </div>
+            </div>
+          ) : null}
+
+          {tab === 'mcp' ? (
+            <div className="space-y-4">
+              <div>
+                <h3 className="text-[15px] font-semibold">{t.settings.mcp.title}</h3>
+                <p className="mt-1 text-[11.5px] leading-relaxed text-muted">
+                  {t.settings.mcp.description}
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-line bg-elev/25">
+                <ToggleRow
+                  title={t.settings.mcp.enable}
+                  hint={t.settings.mcp.enableHint}
+                  checked={merged.mcpEnabled}
+                  onChange={(value) => set('mcpEnabled', value)}
+                />
+              </div>
+
+              <div className="rounded-xl border border-line bg-elev/25 p-3">
+                <label className="block">
+                  <span className="mb-1 block text-[11.5px] font-semibold text-muted">
+                    {t.settings.mcp.port}
+                  </span>
+                  <input
+                    type="number"
+                    min={1024}
+                    max={65535}
+                    value={Number.isNaN(merged.mcpPort) ? '' : merged.mcpPort}
+                    onChange={(event) => {
+                      const raw = event.target.value
+                      if (raw === '') {
+                        set('mcpPort', Number.NaN)
+                        return
+                      }
+                      const value = Number(raw)
+                      set('mcpPort', Number.isFinite(value) ? value : Number.NaN)
+                    }}
+                    aria-label={t.settings.mcp.port}
+                    className="field h-9 w-[160px] px-3 font-mono text-[13px] tabular"
+                    dir="ltr"
+                  />
+                  <p className="mt-1.5 text-[10.5px] leading-relaxed text-faint">
+                    {t.settings.mcp.portHint}
+                  </p>
+                </label>
+              </div>
+
+              <div className="rounded-xl border border-line bg-elev/25 p-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[12.5px] font-semibold">{t.settings.mcp.status}</span>
+                  {mcpStatusLoading ? (
+                    <Loader2 size={12} className="animate-spin text-faint" />
+                  ) : (
+                    <span
+                      className={cn(
+                        'text-[11.5px] font-semibold',
+                        mcpStatusFailed || mcpStatus?.error
+                          ? 'text-bad'
+                          : mcpStatus?.running
+                            ? 'text-ok'
+                            : 'text-faint'
+                      )}
+                    >
+                      {mcpStatusFailed
+                        ? t.settings.mcp.statusFailed
+                        : mcpStatus?.error
+                          ? mcpStatus.error
+                          : mcpStatus?.running
+                            ? t.settings.mcp.running
+                            : t.settings.mcp.stopped}
+                    </span>
+                  )}
+                </div>
+                <div className="mt-2 flex items-center gap-2 rounded-lg border border-line/70 bg-panel/40 px-2.5 py-2">
+                  <span className="shrink-0 text-[10.5px] text-faint">
+                    {t.settings.mcp.endpoint}
+                  </span>
+                  <span
+                    className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted"
+                    dir="ltr"
+                  >
+                    {mcpEndpointUrl}
+                  </span>
+                </div>
+                {merged.mcpAllowDeleteFiles ? (
+                  <p className="mt-2 flex items-start gap-1.5 text-[10.5px] leading-relaxed text-warn">
+                    <AlertTriangle size={12} className="mt-[1px] shrink-0" />
+                    {t.settings.mcp.deleteEnabledHint}
+                  </p>
+                ) : null}
+              </div>
+
+              <div className="rounded-xl border border-line bg-elev/25 p-3">
+                <div className="text-[12.5px] font-semibold">{t.settings.mcp.token}</div>
+                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                  <input
+                    type={mcpTokenVisible ? 'text' : 'password'}
+                    value={merged.mcpToken}
+                    readOnly
+                    aria-label={t.settings.mcp.token}
+                    className="field h-9 min-w-0 flex-1 basis-[260px] px-3 font-mono text-[11.5px]"
+                    dir="ltr"
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setMcpTokenVisible((visible) => !visible)}
+                    aria-pressed={mcpTokenVisible}
+                    className="btn btn-ghost h-9 px-3 text-[11.5px]"
+                  >
+                    {mcpTokenVisible ? <EyeOff size={12} /> : <Eye size={12} />}
+                    {mcpTokenVisible ? t.settings.mcp.hideToken : t.settings.mcp.showToken}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void copyMcpToken()}
+                    disabled={!merged.mcpToken || mcpBusy !== null}
+                    className="btn btn-ghost h-9 px-3 text-[11.5px] disabled:opacity-40"
+                  >
+                    {mcpBusy === 'copyToken' ? (
+                      <Loader2 size={12} className="animate-spin" />
+                    ) : (
+                      <Copy size={12} />
+                    )}
+                    {t.settings.mcp.copyToken}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void rotateMcpToken()}
+                    disabled={mcpBusy !== null}
+                    className="btn btn-soft h-9 px-3 text-[11.5px] disabled:opacity-40"
+                  >
+                    {mcpBusy === 'rotateToken' ? (
+                      <Loader2 size={12} className="animate-spin" />
+                    ) : (
+                      <RefreshCw size={12} />
+                    )}
+                    {t.settings.mcp.rotateToken}
+                  </button>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-line bg-elev/25 p-3">
+                <div className="text-[12.5px] font-semibold">{t.settings.mcp.clientConfigs}</div>
+                <p className="mt-1 text-[10.5px] leading-relaxed text-faint">
+                  {t.settings.mcp.clientConfigsHint}
+                </p>
+                <div className="mt-2.5 flex flex-wrap gap-1.5" dir="ltr">
+                  <button
+                    type="button"
+                    onClick={() => void copyMcpConfig('http')}
+                    disabled={mcpBusy !== null}
+                    className="btn btn-ghost h-8 px-2.5 font-mono text-[11px] disabled:opacity-40"
+                  >
+                    {mcpBusy === 'httpConfig' ? (
+                      <Loader2 size={11} className="animate-spin" />
+                    ) : (
+                      <Copy size={11} />
+                    )}
+                    <span dir="auto">{t.settings.mcp.copyHttpConfig}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void copyMcpConfig('stdio')}
+                    disabled={mcpBusy !== null}
+                    className="btn btn-ghost h-8 px-2.5 font-mono text-[11px] disabled:opacity-40"
+                  >
+                    {mcpBusy === 'stdioConfig' ? (
+                      <Loader2 size={11} className="animate-spin" />
+                    ) : (
+                      <Copy size={11} />
+                    )}
+                    <span dir="auto">{t.settings.mcp.copyStdioConfig}</span>
+                  </button>
+                </div>
+              </div>
+
+              <div
+                className={cn(
+                  'rounded-xl border p-3',
+                  merged.mcpAllowDeleteFiles
+                    ? 'border-warn/50 bg-warn/10'
+                    : 'border-warn/30 bg-warn/8'
+                )}
+              >
+                <div className="flex items-start gap-2.5">
+                  <AlertTriangle size={14} className="mt-0.5 shrink-0 text-warn" />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[12.5px] font-semibold">{t.settings.mcp.deleteTitle}</div>
+                    <p className="mt-1 text-[10.5px] leading-relaxed text-muted">
+                      {t.settings.mcp.deleteEnabledHint}
+                    </p>
+                  </div>
+                </div>
+                <div className="mt-2.5 flex items-center gap-3 rounded-lg border border-line/70 bg-panel/40 px-2.5 py-2">
+                  <span className="min-w-0 flex-1 text-[11.5px] font-medium">
+                    {t.settings.mcp.deleteEnabled}
+                  </span>
+                  <Toggle
+                    checked={merged.mcpAllowDeleteFiles}
+                    onChange={(value) => set('mcpAllowDeleteFiles', value)}
+                    label={t.settings.mcp.deleteEnabled}
+                  />
+                </div>
               </div>
             </div>
           ) : null}

@@ -58,6 +58,7 @@ import { parseProxy } from '@shared/proxy'
 import { isLmsPageUrl, lmsPageInfo, manifestKind } from '@shared/urls'
 import { LmsEngine } from './lms/engine'
 import { LmsAccountStore, type LmsCrypto } from './lms/accounts'
+import { validateMcpSettingsPatch } from './mcp/settings'
 import { lmsDeleteTargets } from './lms/engineHelpers'
 import { buildLmsFileName } from './lms/names'
 import {
@@ -960,7 +961,12 @@ export class DownloadManager implements EngineHost {
     const rawUrl = (input.url || '').trim()
     if (!rawUrl) throw new Error('URL is empty')
     if (/^magnet:/i.test(rawUrl)) {
-      return this.addTorrent({ uri: rawUrl, dir: input.dir, queueId: input.queueId })
+      return this.addTorrent({
+        uri: rawUrl,
+        dir: input.dir,
+        queueId: input.queueId,
+        start: input.start
+      })
     }
     let url: string
     try {
@@ -2177,6 +2183,7 @@ export class DownloadManager implements EngineHost {
   }
 
   updateSettings(patch: Partial<Settings>): Settings {
+    validateMcpSettingsPatch(patch)
     const prev = this.store.settings
     let nextPatch = patch
     if (patch.proxy !== undefined) {

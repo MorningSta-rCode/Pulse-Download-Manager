@@ -20,6 +20,8 @@ import type {
   GithubSearchResult,
   MangaDetails,
   MangaSearchResult,
+  McpClientConfigs,
+  McpStatus,
   OsCatalog,
   PodcastChapter,
   PodcastFeed,
@@ -103,6 +105,9 @@ const api: PulseAPI = {
   clearCompleted: () => ipcRenderer.invoke(IP.clearCompleted) as Promise<void>,
   updateSettings: (patch: Partial<Settings>) =>
     ipcRenderer.invoke(IP.updateSettings, patch) as Promise<Settings>,
+  mcpStatus: () => ipcRenderer.invoke(IP.mcpStatus) as Promise<McpStatus>,
+  mcpConfigs: () => ipcRenderer.invoke(IP.mcpConfigs) as Promise<McpClientConfigs>,
+  mcpRotateToken: () => ipcRenderer.invoke(IP.mcpRotateToken) as Promise<Settings>,
   cancelShutdown: () => ipcRenderer.invoke(IP.cancelShutdown) as Promise<void>,
   exportSettings: () => ipcRenderer.invoke(IP.exportSettings) as Promise<boolean>,
   importSettings: () => ipcRenderer.invoke(IP.importSettings) as Promise<Settings | null>,

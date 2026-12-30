@@ -12,6 +12,9 @@ import { PulseShare } from './share'
 import { applyLaunchAtStartup } from './autostart'
 import { configureProxy } from './proxy'
 import { registerMediaProtocol, registerMediaScheme } from './media'
+import { McpService } from './mcp/service'
+import { createMcpManager } from './mcp/wiring'
+import { resolveMcpBridgePath } from './mcp/config'
 import { IP } from '@shared/ipc'
 import type { MainEvent } from '@shared/types'
 import { isLocalUrl, scanClipboardUrls } from '@shared/urls'
@@ -21,6 +24,7 @@ let manager: DownloadManager
 let store: Store
 let browserBridge: BrowserBridge | null = null
 let shareService: PulseShare | null = null
+let mcpService: McpService | null = null
 let browserPrompt: BrowserPromptWindow | null = null
 let clipboardTimer: NodeJS.Timeout | null = null
 let lastClipboard = ''
@@ -297,6 +301,30 @@ async function bootstrap(): Promise<void> {
     store.settings.browserIntegration
   )
 
+  const mcp = new McpService({
+    manager: createMcpManager(manager),
+    getSettings: () => store.settings,
+    appInfo: { name: 'Pulse', version: electronApp.getVersion(), platform: process.platform },
+    browserStatus: () => {
+      const status = browserBridge?.status()
+      return { enabled: status?.enabled ?? false, running: status?.running ?? false }
+    },
+    getExecutablePath: () => process.execPath,
+    getBridgePath: () =>
+      resolveMcpBridgePath(
+        electronApp.isPackaged,
+        process.resourcesPath,
+        electronApp.getAppPath()
+      ),
+    onError: (message) => console.error(message)
+  })
+  mcpService = mcp
+  try {
+    await mcp.onSettings(store.settings)
+  } catch {
+    console.error('MCP service error.')
+  }
+
   registerIpc(manager, () => mainWindow, {
     status: () => browserBridge!.status(),
     openFolder: () => browserBridge!.openFolder(),
@@ -308,7 +336,7 @@ async function bootstrap(): Promise<void> {
     promptAction: (action, ids, queueId) =>
       browserPrompt?.resolve(action, ids, queueId) ?? Promise.resolve({ ok: true, count: 0 }),
     promptResize: (height) => browserPrompt?.resize(height)
-  }, shareService)
+  }, shareService, mcp)
   void browserBridge.start()
   removeStaleElectronShortcut()
   createWindow()
@@ -353,6 +381,7 @@ electronApp.on('before-quit', (event) => {
   void (async () => {
     try {
       await shareService?.stop().catch(() => undefined)
+      await mcpService?.stop().catch(() => undefined)
       await manager?.shutdown()
     } finally {
       electronApp.exit(0)

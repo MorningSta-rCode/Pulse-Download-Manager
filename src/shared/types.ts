@@ -183,6 +183,14 @@ export interface Settings {
   browserAutoStartMaxMb: number
   /** File extensions allowed to auto-start without showing the confirmation popup. */
   browserAutoStartExts: string[]
+  /** Local MCP server for AI assistants. Disabled by default. */
+  mcpEnabled: boolean
+  /** Local port for the MCP Streamable HTTP server. */
+  mcpPort: number
+  /** Bearer token required by the MCP server. Never exported or shown in tool output. */
+  mcpToken: string
+  /** Allow MCP tools to delete downloaded files. */
+  mcpAllowDeleteFiles: boolean
   /** Split HTTP connections across the selected physical network adapters. */
   multiNetwork: boolean
   /** Local IPv4 addresses selected for multi-network downloads. Empty means all. */
@@ -264,6 +272,21 @@ export interface BrowserStatus {
   firefoxExtensionPath: string
   firefoxExtensionAvailable: boolean
   error?: string
+}
+
+export interface McpStatus {
+  enabled: boolean
+  running: boolean
+  port: number
+  endpoint: string
+  error?: string
+}
+
+export interface McpClientConfigs {
+  /** Ready-to-paste JSON for an HTTP MCP client. Contains the token. */
+  http: string
+  /** Ready-to-paste JSON for a stdio MCP client. Contains the token. */
+  stdio: string
 }
 
 /** Actions offered by the separate browser download prompt window. */
@@ -1098,6 +1121,9 @@ export interface PulseAPI {
   openTask(id: string): Promise<void>
   clearCompleted(): Promise<void>
   updateSettings(patch: Partial<Settings>): Promise<Settings>
+  mcpStatus(): Promise<McpStatus>
+  mcpConfigs(): Promise<McpClientConfigs>
+  mcpRotateToken(): Promise<Settings>
   cancelShutdown(): Promise<void>
   exportSettings(): Promise<boolean>
   importSettings(): Promise<Settings | null>

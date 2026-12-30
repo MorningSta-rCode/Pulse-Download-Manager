@@ -18,12 +18,14 @@
     "test": "node scripts/run-tests.mjs"
   },
   "dependencies": {
+    "@modelcontextprotocol/server": "^2.6.0",
     "basic-ftp": "^6.2.6",
     "fast-xml-parser": "^5.12.1",
     "koffi": "^3.5.1",
     "undici": "^8.14.1",
     "webtorrent": "^3.0.21",
-    "ws": "^8.23.1"
+    "ws": "^8.23.1",
+    "zod": "^4.6.7"
   },
   "overrides": {
     "tar": "^8.1.8",
@@ -31,6 +33,7 @@
     "minimatch@10": "^11.0.13"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "^2.6.0",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
@@ -78,6 +81,13 @@
       {
         "from": "extension",
         "to": "extension",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "resources/mcp",
+        "to": "mcp",
         "filter": [
           "**/*"
         ]

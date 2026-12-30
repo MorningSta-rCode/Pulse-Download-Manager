@@ -3,7 +3,10 @@ import { promises as fs } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { DownloadTask, Settings } from '@shared/types'
 import { DEFAULT_QUEUE_ID, makeDefaultQueue, normalizeQueues, resolveQueueId } from '@shared/queues'
+import { DEFAULT_MCP_PORT } from '@shared/mcp'
 import { writeFileAtomic } from './engines/httpValidation'
+import { generateMcpToken } from './mcp/tokens'
+import { normalizeMcpSettings } from './mcp/settings'
 import { defaultDownloadDir } from './util'
 
 interface Persisted {
@@ -48,6 +51,10 @@ export function defaultSettings(): Settings {
     browserAutoStart: false,
     browserAutoStartMaxMb: 100,
     browserAutoStartExts: ['pdf', 'doc', 'docx', 'zip', 'rar'],
+    mcpEnabled: false,
+    mcpPort: DEFAULT_MCP_PORT,
+    mcpToken: generateMcpToken(),
+    mcpAllowDeleteFiles: false,
     multiNetwork: false,
     networkAdapters: [],
     queues: [makeDefaultQueue()],
@@ -87,6 +94,7 @@ export class Store {
       const parsed = JSON.parse(raw) as Partial<Persisted>
       const defaults = defaultSettings()
       const settings = { ...defaults, ...(parsed.settings || {}) } as Settings
+      Object.assign(settings, normalizeMcpSettings(settings))
       settings.organizeRules = Array.isArray(settings.organizeRules) ? settings.organizeRules : []
       settings.torrentRssFeeds = Array.isArray(settings.torrentRssFeeds) ? settings.torrentRssFeeds : []
       settings.nyaaWatchlist = Array.isArray(settings.nyaaWatchlist) ? settings.nyaaWatchlist : []

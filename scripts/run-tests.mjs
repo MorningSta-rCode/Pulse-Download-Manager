@@ -29,7 +29,14 @@ try {
       join(outDir, 'tests/lms-export.test.js'),
       join(outDir, 'tests/lms-engine.test.js'),
       join(outDir, 'tests/lms-manager.test.js'),
-      join(outDir, 'tests/lms-capture.test.js')
+      join(outDir, 'tests/lms-capture.test.js'),
+      join(outDir, 'tests/mcp-settings.test.js'),
+      join(outDir, 'tests/mcp-redact.test.js'),
+      join(outDir, 'tests/mcp-format.test.js'),
+      join(outDir, 'tests/mcp-tools.test.js'),
+      join(outDir, 'tests/mcp-http.test.js'),
+      join(outDir, 'tests/mcp-service.test.js'),
+      join(outDir, 'tests/mcp-bridge.test.js')
     ])
   }
 } finally {

@@ -39,7 +39,8 @@ export const IMPORTABLE_SETTING_KEYS = new Set([
   'shutdownWhenDone',
   'autoOrganize',
   'organizeRules',
-  'monthlyDownloadLimit'
+  'monthlyDownloadLimit',
+  'mcpPort'
 ])
 
 const SECRET_EXPORT_KEYS = [
@@ -52,6 +53,7 @@ const SECRET_EXPORT_KEYS = [
   'password',
   'lmsPassword',
   'token',
+  'mcpToken',
   'encrypted'
 ]
 

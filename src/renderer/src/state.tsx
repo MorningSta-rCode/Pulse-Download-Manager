@@ -61,6 +61,7 @@ export type SettingsTab =
   | 'proxy'
   | 'appearance'
   | 'tools'
+  | 'mcp'
   | 'accounts'
   | 'about'
 
@@ -176,6 +177,10 @@ const fallbackSettings: Settings = {
   browserAutoStart: false,
   browserAutoStartMaxMb: 100,
   browserAutoStartExts: ['pdf', 'doc', 'docx', 'zip', 'rar'],
+  mcpEnabled: false,
+  mcpPort: 47831,
+  mcpToken: '',
+  mcpAllowDeleteFiles: false,
   multiNetwork: false,
   networkAdapters: [],
   queues: [makeDefaultQueue()],
