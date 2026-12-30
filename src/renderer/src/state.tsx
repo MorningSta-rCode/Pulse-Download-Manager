@@ -34,6 +34,7 @@ export type ViewId =
   | 'youtube'
   | 'torrents'
   | 'direct'
+  | 'lms'
   | 'ftp'
   | 'github'
   | 'manga'
@@ -53,6 +54,15 @@ export type ViewId =
 export type SortId = 'newest' | 'oldest' | 'size' | 'name' | 'progress' | 'priority'
 
 export type UpdatePhase = 'idle' | 'checking' | 'downloading' | 'ready' | 'error'
+
+export type SettingsTab =
+  | 'general'
+  | 'speed'
+  | 'proxy'
+  | 'appearance'
+  | 'tools'
+  | 'accounts'
+  | 'about'
 
 export type ToastLevel = 'info' | 'success' | 'error'
 
@@ -100,6 +110,8 @@ interface AppContextValue {
   closeAdd: () => void
   settingsOpen: boolean
   setSettingsOpen: (open: boolean) => void
+  settingsTab: SettingsTab
+  openSettings: (tab?: SettingsTab) => void
   /** Queue used to filter the download list; null shows every queue. */
   queueFilter: string | null
   setQueueFilter: (id: string | null) => void
@@ -198,6 +210,7 @@ export function AppProvider({ children }: { children: ReactNode }): React.JSX.El
   const [addOpen, setAddOpen] = useState(false)
   const [addInitial, setAddInitial] = useState<AddInitial | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('general')
   const [queueFilter, setQueueFilter] = useState<string | null>(null)
   const [queuesOpen, setQueuesOpen] = useState(false)
   const [toasts, setToasts] = useState<ToastItem[]>([])
@@ -247,6 +260,16 @@ export function AppProvider({ children }: { children: ReactNode }): React.JSX.El
   }, [])
 
   const closeAdd = useCallback(() => setAddOpen(false), [])
+
+  const openSettings = useCallback((tab: SettingsTab = 'general') => {
+    setSettingsTab(tab)
+    setSettingsOpen(true)
+  }, [])
+
+  const updateSettingsOpen = useCallback((open: boolean) => {
+    if (open) setSettingsTab('general')
+    setSettingsOpen(open)
+  }, [])
 
   const patchSettings = useCallback((patch: Partial<Settings>) => {
     setSettings((prev) => ({ ...prev, ...patch }))
@@ -361,7 +384,7 @@ export function AppProvider({ children }: { children: ReactNode }): React.JSX.El
           openAdd({ url: event.url })
           break
         case 'navigate': {
-          const views: ViewId[] = ['all', 'active', 'completed', 'paused', 'error', 'youtube', 'torrents', 'direct', 'ftp', 'github', 'manga', 'podcast', 'nyaa', 'share', 'video', 'audio', 'image', 'archive', 'document', 'app', 'other', 'usage', 'os']
+          const views: ViewId[] = ['all', 'active', 'completed', 'paused', 'error', 'youtube', 'torrents', 'direct', 'lms', 'ftp', 'github', 'manga', 'podcast', 'nyaa', 'share', 'video', 'audio', 'image', 'archive', 'document', 'app', 'other', 'usage', 'os']
           if (views.includes(event.view as ViewId)) setView(event.view as ViewId)
           break
         }
@@ -578,7 +601,9 @@ export function AppProvider({ children }: { children: ReactNode }): React.JSX.El
       openAdd,
       closeAdd,
       settingsOpen,
-      setSettingsOpen,
+      setSettingsOpen: updateSettingsOpen,
+      settingsTab,
+      openSettings,
       queueFilter,
       setQueueFilter,
       queuesOpen,
@@ -632,6 +657,9 @@ export function AppProvider({ children }: { children: ReactNode }): React.JSX.El
       openAdd,
       closeAdd,
       settingsOpen,
+      settingsTab,
+      updateSettingsOpen,
+      openSettings,
       queueFilter,
       queuesOpen,
       toasts,

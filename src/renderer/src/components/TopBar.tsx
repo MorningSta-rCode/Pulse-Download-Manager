@@ -60,6 +60,7 @@ export function TopBar(): React.JSX.Element {
     youtube: t.nav.youtube,
     torrents: t.nav.torrents,
     direct: t.nav.direct,
+    lms: t.nav.lms,
     ftp: t.nav.ftp,
     github: t.nav.github,
     manga: t.nav.manga,

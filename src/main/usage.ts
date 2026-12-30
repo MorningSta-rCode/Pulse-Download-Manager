@@ -33,7 +33,7 @@ const RETENTION_MS = USAGE_RETENTION_DAYS * 24 * 60 * 60 * 1000
 const MAX_TASKS = 2000
 const MAX_HOSTS_PER_HOUR = 80
 const SAVE_DELAY_MS = 4000
-const KINDS: TaskKind[] = ['http', 'youtube', 'podcast', 'torrent', 'ftp']
+const KINDS: TaskKind[] = ['http', 'youtube', 'podcast', 'torrent', 'ftp', 'lms']
 
 /**
  * Buckets use the local wall-clock hour at record time so "today" and

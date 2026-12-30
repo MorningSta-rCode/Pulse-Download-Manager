@@ -12,7 +12,7 @@ import { proxiedFetch } from './proxy'
  */
 export const MEDIA_SCHEME = 'pulse-media'
 
-const KINDS: TaskKind[] = ['http', 'youtube', 'podcast', 'torrent', 'ftp']
+const KINDS: TaskKind[] = ['http', 'youtube', 'podcast', 'torrent', 'ftp', 'lms']
 const CATEGORIES = ['video', 'audio', 'image', 'archive', 'document', 'app', 'other']
 const FORWARDED_HEADERS = [
   'content-type',

@@ -11,6 +11,7 @@ import {
   FileText,
   Film,
   Globe,
+  GraduationCap,
   History,
   Image as ImageIcon,
   Loader2,
@@ -548,6 +549,8 @@ export function UsagePage(): React.JSX.Element {
         return t.nav.podcast
       case 'torrent':
         return t.nav.torrents
+      case 'lms':
+        return t.nav.lms
       case 'ftp':
         return t.nav.ftp
       default:
@@ -563,6 +566,8 @@ export function UsagePage(): React.JSX.Element {
         return <Podcast size={size} />
       case 'torrent':
         return <Magnet size={size} />
+      case 'lms':
+        return <GraduationCap size={size} />
       case 'ftp':
         return <Server size={size} />
       default:

@@ -12,6 +12,8 @@ const {
   normalizeSettings,
   shouldIgnoreByRules,
   mediaKindFast,
+  mp4CaptureAllowed,
+  lmsCaptureRequest,
   notify,
   flashBadge,
   storageGet,
@@ -436,7 +438,10 @@ function loadMediaStore() {
         if (!Number.isInteger(tabId) || tabId < 0 || !Array.isArray(list)) continue
         if (mediaByTab.has(tabId)) continue
         const clean = list.filter(
-          (entry) => entry && validUrl(entry.url) && (entry.kind === 'hls' || entry.kind === 'dash')
+          (entry) =>
+            entry &&
+            validUrl(entry.url) &&
+            (entry.kind === 'hls' || entry.kind === 'dash' || entry.kind === 'mp4')
         )
         if (clean.length) mediaByTab.set(tabId, clean.slice(0, MAX_MEDIA_PER_TAB))
       }
@@ -456,23 +461,32 @@ function persistMedia() {
 
 mediaReady = loadMediaStore()
 
-function rememberMedia(tabId, url, contentType) {
+function rememberMedia(tabId, url, contentType, totalBytes, fromRequest) {
   if (!settings.captureStreams) return
   if (!Number.isInteger(tabId) || tabId < 0 || !url) return
   // Fast-path regex check before parsing URL to keep webRequest overhead near zero.
   const kind = mediaKindFast(url, contentType)
   if (!kind || !validUrl(url)) return
+  if (kind === 'mp4') {
+    // Direct MP4s are only trusted once response headers reveal the type and
+    // size, so preflight requests and tiny clips never pollute the list.
+    if (fromRequest && !contentType) return
+    if (!mp4CaptureAllowed(contentType, totalBytes)) return
+  }
+  const size = Number(totalBytes) || 0
   const list = mediaByTab.get(tabId) || []
   const existing = list.find((entry) => entry.url === url)
   if (existing) {
     existing.kind = kind
     existing.at = Date.now()
     if (contentType) existing.contentType = String(contentType)
+    if (size > 0) existing.size = size
   } else {
     list.unshift({
       url,
       kind,
       contentType: contentType ? String(contentType) : '',
+      size,
       at: Date.now()
     })
     if (list.length > MAX_MEDIA_PER_TAB) list.length = MAX_MEDIA_PER_TAB
@@ -509,15 +523,30 @@ async function sendMedia(entry, tab, title) {
   if (!entry) return { ok: false, error: t('notifNoStreams') }
   const cleanTitle = String(title || '').replace(/\s+/g, ' ').trim().slice(0, 180)
   const fileStem = safeMediaFileName(cleanTitle)
-  const cookieJar =
-    settings.sendCookies && tab && isYouTubeUrl(tab.url) ? await youtubeCookieJar() : undefined
+  const pageUrl = tab && validUrl(tab.url) ? tab.url : ''
+  // On a course page the capture becomes a native LMS task; everywhere else
+  // the existing yt-dlp media flow is unchanged.
+  const lms = lmsCaptureRequest(pageUrl, entry)
+  let cookies = ''
+  let cookieJar
+  if (settings.sendCookies) {
+    const pageCookies = pageUrl ? await cookieHeader(pageUrl) : ''
+    const streamCookies = await cookieHeader(entry.url)
+    cookies = [pageCookies, streamCookies].filter(Boolean).join('; ')
+    if (pageUrl && isYouTubeUrl(pageUrl)) {
+      const jar = await youtubeCookieJar()
+      if (jar.length) cookieJar = jar
+    }
+  }
   const result = await addDownload({
     url: entry.url,
-    referrer: (tab && tab.url) || '',
+    referrer: pageUrl,
     media: true,
     title: cleanTitle,
     fileName: fileStem ? fileStem + '.mp4' : '',
-    cookieJar: cookieJar && cookieJar.length ? cookieJar : undefined
+    cookies,
+    cookieJar: cookieJar && cookieJar.length ? cookieJar : undefined,
+    lms: lms || undefined
   })
   feedback(result, cleanTitle || entry.url)
   return result
@@ -551,7 +580,8 @@ async function addDownload(input) {
     referrer: input.referrer || '',
     cookies: cookies || '',
     cookieJar: cookieJar || [],
-    userAgent: navigator.userAgent
+    userAgent: navigator.userAgent,
+    ...(input.lms ? { lms: input.lms } : {})
   })
   if (result.ok) bumpStat('sentCount', 1)
   return result
@@ -814,7 +844,7 @@ chrome.commands.onCommand.addListener((command) => {
 // are captured even when the popup has never been opened. Narrowing resource
 // types avoids waking the listener for images, stylesheets, scripts, and fonts.
 chrome.webRequest.onBeforeRequest.addListener(
-  (details) => rememberMedia(details.tabId, details.url, ''),
+  (details) => rememberMedia(details.tabId, details.url, '', 0, true),
   { urls: ['<all_urls>'], types: STREAM_REQUEST_TYPES }
 )
 
@@ -826,7 +856,11 @@ chrome.webRequest.onHeadersReceived.addListener(
       (header) => String(header.name || '').toLowerCase() === 'content-type'
     )
     const value = contentType && contentType.value ? contentType.value.split(';')[0].trim() : ''
-    if (value) rememberMedia(details.tabId, details.url, value)
+    const length = headers.find(
+      (header) => String(header.name || '').toLowerCase() === 'content-length'
+    )
+    const totalBytes = length && Number(length.value) > 0 ? Number(length.value) : 0
+    if (value || totalBytes) rememberMedia(details.tabId, details.url, value, totalBytes, false)
   },
   { urls: ['<all_urls>'], types: STREAM_REQUEST_TYPES },
   ['responseHeaders']

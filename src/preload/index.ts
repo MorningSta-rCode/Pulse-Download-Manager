@@ -11,6 +11,11 @@ import type {
   FtpConnectInput,
   FtpListResult,
   FtpProbeResult,
+  LmsAccountInput,
+  LmsAccountSummary,
+  LmsAccountTestResult,
+  LmsAuthProfile,
+  LmsProbeResult,
   GithubRepoDetails,
   GithubSearchResult,
   MangaDetails,
@@ -47,6 +52,15 @@ const api: PulseAPI = {
     ipcRenderer.invoke(IP.probe, url, headers) as Promise<ProbeResult>,
   probeYoutube: (url: string, headers?: Record<string, string>) =>
     ipcRenderer.invoke(IP.probeYoutube, url, headers) as Promise<YoutubeProbe>,
+  probeLms: (url: string) => ipcRenderer.invoke(IP.probeLms, url) as Promise<LmsProbeResult>,
+  lmsProfiles: () => ipcRenderer.invoke(IP.lmsProfiles) as Promise<LmsAuthProfile[]>,
+  lmsAccounts: () => ipcRenderer.invoke(IP.lmsAccounts) as Promise<LmsAccountSummary[]>,
+  lmsSaveAccount: (input: LmsAccountInput) =>
+    ipcRenderer.invoke(IP.lmsSaveAccount, input) as Promise<LmsAccountSummary>,
+  lmsRemoveAccount: (profileId: string, origin: string) =>
+    ipcRenderer.invoke(IP.lmsRemoveAccount, profileId, origin) as Promise<void>,
+  lmsTestAccount: (input: LmsAccountInput) =>
+    ipcRenderer.invoke(IP.lmsTestAccount, input) as Promise<LmsAccountTestResult>,
   addDownload: (input: AddDownloadInput) => ipcRenderer.invoke(IP.addDownload, input),
   addTorrent: (input: AddTorrentInput) => ipcRenderer.invoke(IP.addTorrent, input),
   probeFtp: (input: FtpConnectInput) =>

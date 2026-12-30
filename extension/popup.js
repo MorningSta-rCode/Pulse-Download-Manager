@@ -151,7 +151,8 @@ function renderMedia(list) {
     node.title = entry.url
     const kindEl = document.createElement('span')
     kindEl.className = 'media-kind'
-    kindEl.textContent = entry.kind === 'dash' ? 'DASH' : 'HLS'
+    kindEl.textContent =
+      entry.kind === 'dash' ? 'DASH' : entry.kind === 'mp4' ? 'MP4' : 'HLS'
     const urlEl = document.createElement('span')
     urlEl.className = 'media-url'
     urlEl.textContent = shortMediaUrl(entry.url)

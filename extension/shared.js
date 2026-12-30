@@ -240,12 +240,91 @@
       const type = String(contentType).toLowerCase()
       if (type.includes('dash+xml')) return 'dash'
       if (type.includes('mpegurl')) return 'hls'
+      if (type.includes('mp4')) return 'mp4'
     }
     const raw = String(url || '')
     if (!raw) return null
     if (/\.mpd(?:$|[?#])/i.test(raw)) return 'dash'
     if (/\.m3u8(?:$|[?#])/i.test(raw)) return 'hls'
+    if (/\.mp4(?:$|[?#])/i.test(raw)) return 'mp4'
     return null
+  }
+
+  const MIN_MP4_CAPTURE_BYTES = 100 * 1024
+
+  /**
+   * Guard for direct MP4 captures: reject non-video responses and clips far
+   * smaller than a course lesson. Unknown sizes (chunked responses) pass so
+   * Pulse can still decide.
+   */
+  function mp4CaptureAllowed(contentType, totalBytes) {
+    const type = String(contentType || '').toLowerCase()
+    if (
+      type &&
+      !type.startsWith('video/') &&
+      !type.includes('mp4') &&
+      !type.includes('octet-stream')
+    ) {
+      return false
+    }
+    const bytes = Number(totalBytes) || 0
+    if (bytes > 0 && bytes < MIN_MP4_CAPTURE_BYTES) return false
+    return true
+  }
+
+  const LMS_CLASSINO_PATH =
+    /^\/my-courses\/sessions\/[0-9a-f]{8}-[0-9a-f-]{27,}(?:\/video)?\/?$/i
+  const LMS_SESSION_SEGMENTS = ['session', 'sessions', 'lesson', 'lessons']
+  const LMS_PAGE_SUFFIXES = ['video', 'watch', 'play']
+  const LMS_ID_SEGMENT = /^[A-Za-z0-9_-]{4,}$/
+  const LMS_FILE_SEGMENT = /\.[A-Za-z0-9]{1,8}$/
+
+  /**
+   * Small independent copy of the Pulse course-page recognition, used to
+   * decide whether a captured stream should become a native LMS task.
+   */
+  function isLmsPageUrl(raw) {
+    let url
+    try {
+      url = new URL(String(raw || ''))
+    } catch {
+      return false
+    }
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return false
+    const host = url.hostname.toLowerCase()
+    if (!host) return false
+    const segments = url.pathname.split('/').filter(Boolean)
+    if (!segments.length) return false
+    if (LMS_FILE_SEGMENT.test(segments[segments.length - 1])) return false
+    if (host === 'panel.classino.com' && LMS_CLASSINO_PATH.test(url.pathname)) return true
+    const lower = segments.map((segment) => segment.toLowerCase())
+    for (let index = 0; index < lower.length - 1; index++) {
+      if (!LMS_SESSION_SEGMENTS.includes(lower[index])) continue
+      if (!LMS_ID_SEGMENT.test(segments[index + 1])) continue
+      const after = lower.length - (index + 2)
+      if (after === 0) return true
+      if (after === 1 && LMS_PAGE_SUFFIXES.includes(lower[index + 2])) return true
+    }
+    return false
+  }
+
+  /**
+   * Maps a captured entry to LMS task metadata when the tab is on a course
+   * page. Only HLS and MP4 qualify; DASH and non-LMS pages keep the existing
+   * yt-dlp capture behavior.
+   */
+  function lmsCaptureRequest(pageUrl, entry) {
+    if (!entry || !entry.url) return null
+    if (!isLmsPageUrl(pageUrl || '')) return null
+    if (entry.kind !== 'hls' && entry.kind !== 'mp4') return null
+    let host = ''
+    try {
+      host = new URL(pageUrl).hostname
+    } catch {
+      return null
+    }
+    if (!host) return null
+    return { pageUrl: String(pageUrl), host, streamUrl: String(entry.url), manifest: entry.kind }
   }
 
   function escapeHtml(value) {
@@ -327,6 +406,9 @@
     isExcluded,
     shouldIgnoreByRules,
     mediaKindFast,
+    mp4CaptureAllowed,
+    isLmsPageUrl,
+    lmsCaptureRequest,
     escapeHtml,
     storageGet,
     storageSet,

@@ -16,6 +16,7 @@ const en = {
     youtube: 'Video & audio',
     torrents: 'Torrents',
     direct: 'Direct links',
+    lms: 'Course videos',
     ftp: 'FTP',
     github: 'GitHub',
     manga: 'Manhwa', podcast: 'Podcasts', nyaa: 'Nyaa RSS', share: 'Pulse Share',
@@ -288,7 +289,36 @@ const en = {
     errorProbe: 'Could not analyze this link.',
     errorTorrent: 'Could not read this torrent.',
     best: 'Best quality',
-    audioTrack: 'Audio'
+    audioTrack: 'Audio',
+    lms: {
+      badge: 'Course video',
+      pageLabel: 'Course video link',
+      pageHint: 'Paste a lesson page link from a supported learning site, or capture its stream with the browser extension.',
+      probing: 'Checking course page...',
+      ready: 'Course video ready',
+      authRequired: 'Sign in required',
+      captureRequired: 'Browser capture required',
+      errorTitle: 'Could not check this course link',
+      quality: 'Video quality',
+      openInBrowser: 'Open in browser',
+      openSettings: 'Open Settings Accounts',
+      captureSteps: 'Open the lesson in your browser and play the video for a few seconds while the Pulse extension is enabled. Pulse captures the stream automatically and adds the download to your list.',
+      extensionRequired: 'Install and enable the Pulse browser extension to capture streams from this site.',
+      profile: 'Site profile',
+      savedAccount: 'Saved account',
+      fileName: 'File name',
+      fileNameHint: 'Saved with the .mp4 extension.',
+      retry: 'Check again',
+      probeRequired: 'Check this course link first so Pulse can prepare the download.',
+      capturePage: 'Open lesson page',
+      host: 'Host',
+      reason: {
+        'missing-account': 'Add your account for this site in Settings Accounts, then check the link again.',
+        'invalid-credentials': 'The saved sign-in was rejected. Update the account in Settings Accounts.',
+        'secure-storage-unavailable': 'Secure storage is unavailable on this system, so the account cannot be used.',
+        network: 'The course site could not be reached. Check the connection and try again.'
+      }
+    }
   },
   github: {
     title: 'GitHub',
@@ -384,6 +414,7 @@ const en = {
       proxy: 'Proxy',
       appearance: 'Appearance',
       tools: 'Tools',
+      accounts: 'Accounts',
       about: 'About'
     },
     general: {
@@ -535,6 +566,40 @@ const en = {
       browserFirefoxUnavailable: 'Firefox extension files are missing',
       browserYoutubeCookiesHint: 'YouTube links sent from the extension carry the browser YouTube cookies with that task, so videos behind a sign-in check can download without extra setup. The cookies stay on this computer with the task.',
       browserError: 'Could not start the browser bridge'
+    },
+    accounts: {
+      title: 'Course accounts',
+      description: 'Sign in to supported learning sites so Pulse can prepare protected course videos.',
+      loading: 'Loading accounts...',
+      loadFailed: 'Could not load course accounts.',
+      statusSaved: 'Saved account',
+      statusEmpty: 'No saved account',
+      savedAs: 'Saved as {id}',
+      save: 'Save account',
+      test: 'Test sign-in',
+      remove: 'Remove account',
+      saving: 'Saving...',
+      testing: 'Testing...',
+      savedMessage: 'Account saved on this device.',
+      removedMessage: 'Account removed.',
+      testSuccess: 'Sign-in succeeded.',
+      testFailed: 'Sign-in failed.',
+      saveFailed: 'Could not save the account.',
+      removeFailed: 'Could not remove the account.',
+      fillAll: 'Fill in every field.',
+      passwordReentry: 'Re-enter the password to change a saved account. Passwords are never shown again after saving.',
+      encryptedNote: 'Credentials are encrypted on this device only.',
+      exportNote: 'Accounts are excluded from settings export and import.',
+      captureNote: 'Browser extension capture works without a saved account.',
+      secureStorageUnavailable: 'Secure storage is unavailable on this system. Pulse cannot save accounts here.',
+      origin: 'Site address',
+      fields: {
+        mobile: 'Mobile number',
+        username: 'Username',
+        email: 'Email',
+        login: 'Login',
+        password: 'Password'
+      }
     },
     about: {
       built: 'Download manager for Windows, macOS and Linux.',
@@ -771,6 +836,16 @@ const en = {
       arch: 'A rolling, do-it-yourself distribution with a minimal live environment and installer.',
       kali: 'A Debian-based distribution for security testing, digital forensics and learning penetration testing.',
       windows: 'Microsoft does not publish direct ISO links. Get the official Windows 11 image from Microsoft\'s website.'
+    }
+  },
+  lms: {
+    kind: 'Course video',
+    errors: {
+      missingAccount: 'Sign in to this course site in Settings Accounts.',
+      invalidCredentials: 'The saved sign-in was rejected. Update it in Settings Accounts.',
+      captureAgain: 'The captured stream expired. Play the lesson again in the browser and capture it again.',
+      encryptedStream: 'This stream is encrypted and cannot be downloaded.',
+      network: 'Could not reach the course site.'
     }
   },
   common: {

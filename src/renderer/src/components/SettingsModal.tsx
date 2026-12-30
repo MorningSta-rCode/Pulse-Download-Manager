@@ -22,23 +22,39 @@ import {
   Settings2,
   ShieldCheck,
   Sun,
+  Trash2,
   Wrench
 } from 'lucide-react'
-import type { OrganizeRule, Settings, YtdlpUpdateInfo } from '@shared/types'
+import type {
+  LmsAccountSummary,
+  LmsAuthProfile,
+  OrganizeRule,
+  Settings,
+  YtdlpUpdateInfo
+} from '@shared/types'
 import { parseProxy, proxyEndpoint } from '@shared/proxy'
-import { useApp } from '../state'
+import { useApp, type SettingsTab } from '../state'
 import { loadDict } from '../i18n'
 import { Modal } from './Modal'
 import { DonationCard } from './DonationCard'
 import { Logo, Toggle } from './primitives'
 import { cn } from '../lib/format'
 
-type Tab = 'general' | 'speed' | 'proxy' | 'appearance' | 'tools' | 'about'
+type Tab = SettingsTab
+
+function originKey(value: string): string {
+  try {
+    return new URL(value.trim()).origin.toLowerCase()
+  } catch {
+    return value.trim().toLowerCase().replace(/\/+$/, '')
+  }
+}
 
 export function SettingsModal(): React.JSX.Element {
   const {
     settingsOpen,
     setSettingsOpen,
+    settingsTab,
     t,
     settings,
     stats,
@@ -65,18 +81,59 @@ export function SettingsModal(): React.JSX.Element {
   const [diagnosticsLoading, setDiagnosticsLoading] = useState(false)
   const [rssFeeds, setRssFeeds] = useState<Settings['torrentRssFeeds']>([])
   const [autoExtDraft, setAutoExtDraft] = useState('')
+  const [accountProfiles, setAccountProfiles] = useState<LmsAuthProfile[]>([])
+  const [accounts, setAccounts] = useState<LmsAccountSummary[]>([])
+  const [accountsLoading, setAccountsLoading] = useState(false)
+  const [accountsLoadError, setAccountsLoadError] = useState(false)
+  const [accountFields, setAccountFields] = useState<Record<string, Record<string, string>>>({})
+  const [accountOrigins, setAccountOrigins] = useState<Record<string, string>>({})
+  const [accountBusy, setAccountBusy] = useState<
+    Record<string, 'save' | 'test' | 'remove' | undefined>
+  >({})
+  const [accountMessages, setAccountMessages] = useState<
+    Record<string, { level: 'ok' | 'error'; text: string } | undefined>
+  >({})
 
   useEffect(() => {
     if (!settingsOpen) return
     setDraft({})
     setRssFeeds(settings.torrentRssFeeds || [])
     setAutoExtDraft((settings.browserAutoStartExts ?? ['pdf', 'doc', 'docx', 'zip', 'rar']).join(', '))
-    setTab('general')
+    setTab(settingsTab)
     setCustomLimit(
       settings.globalSpeedLimit ? String(+(settings.globalSpeedLimit / (1024 * 1024)).toFixed(2)) : ''
     )
     setMonthlyQuota(settings.monthlyDownloadLimit ? String(+(settings.monthlyDownloadLimit / (1024 * 1024 * 1024)).toFixed(2)) : '')
-  }, [settingsOpen])
+  }, [settingsOpen, settingsTab])
+
+  useEffect(() => {
+    if (!settingsOpen || tab !== 'accounts') return
+    let alive = true
+    setAccountsLoading(true)
+    setAccountsLoadError(false)
+    Promise.all([window.pulse.lmsProfiles(), window.pulse.lmsAccounts()])
+      .then(([profiles, list]) => {
+        if (!alive) return
+        setAccountProfiles(profiles)
+        setAccounts(list)
+        setAccountOrigins((prev) => {
+          const next = { ...prev }
+          for (const profile of profiles) {
+            if (next[profile.id] === undefined) next[profile.id] = profile.origins[0] || ''
+          }
+          return next
+        })
+      })
+      .catch(() => {
+        if (alive) setAccountsLoadError(true)
+      })
+      .finally(() => {
+        if (alive) setAccountsLoading(false)
+      })
+    return () => {
+      alive = false
+    }
+  }, [settingsOpen, tab])
 
   useEffect(() => {
     if (!settingsOpen || tab !== 'tools') return
@@ -231,12 +288,155 @@ export function SettingsModal(): React.JSX.Element {
     pushToast('success', t.settings.tools.diagnosticsCopied)
   }
 
+  const reloadAccounts = async (): Promise<void> => {
+    try {
+      setAccounts(await window.pulse.lmsAccounts())
+    } catch {
+      setAccountsLoadError(true)
+    }
+  }
+
+  const setAccountMessage = (
+    profileId: string,
+    level: 'ok' | 'error',
+    text: string
+  ): void => {
+    setAccountMessages((prev) => ({ ...prev, [profileId]: { level, text } }))
+  }
+
+  const clearAccountPasswords = (profile: LmsAuthProfile): void => {
+    const secretKeys = profile.fields
+      .filter((field) => field.type === 'password')
+      .map((field) => field.key)
+    if (!secretKeys.length) return
+    setAccountFields((prev) => {
+      const current = { ...(prev[profile.id] || {}) }
+      for (const key of secretKeys) current[key] = ''
+      return { ...prev, [profile.id]: current }
+    })
+  }
+
+  const setAccountValue = (profileId: string, key: string, value: string): void => {
+    setAccountFields((prev) => ({
+      ...prev,
+      [profileId]: { ...(prev[profileId] || {}), [key]: value }
+    }))
+  }
+
+  const accountOriginFor = (profile: LmsAuthProfile): string =>
+    profile.fixedOrigin
+      ? profile.origins[0] || ''
+      : (accountOrigins[profile.id] ?? profile.origins[0] ?? '').trim()
+
+  const saveAccount = async (profile: LmsAuthProfile): Promise<void> => {
+    const values = accountFields[profile.id] || {}
+    const origin = accountOriginFor(profile)
+    if (!origin || profile.fields.some((field) => !String(values[field.key] || '').trim())) {
+      setAccountMessage(profile.id, 'error', t.settings.accounts.fillAll)
+      pushToast('error', t.settings.accounts.fillAll)
+      return
+    }
+    setAccountBusy((prev) => ({ ...prev, [profile.id]: 'save' }))
+    try {
+      const fields: Record<string, string> = {}
+      for (const field of profile.fields) fields[field.key] = String(values[field.key] || '')
+      const saved = await window.pulse.lmsSaveAccount({
+        profileId: profile.id,
+        origin: profile.fixedOrigin ? undefined : origin,
+        fields
+      })
+      setAccounts((prev) => [
+        ...prev.filter(
+          (item) => !(item.profileId === saved.profileId && item.origin === saved.origin)
+        ),
+        saved
+      ])
+      clearAccountPasswords(profile)
+      setAccountMessage(profile.id, 'ok', t.settings.accounts.savedMessage)
+      pushToast('success', t.settings.accounts.savedMessage)
+      await reloadAccounts()
+    } catch (err) {
+      const raw = String((err as Error)?.message || '')
+      const text = /secure storage|OS encryption|encryption unavailable/i.test(raw)
+        ? t.settings.accounts.secureStorageUnavailable
+        : t.settings.accounts.saveFailed
+      setAccountMessage(profile.id, 'error', text)
+      pushToast('error', text)
+    } finally {
+      setAccountBusy((prev) => ({ ...prev, [profile.id]: undefined }))
+    }
+  }
+
+  const testAccount = async (profile: LmsAuthProfile): Promise<void> => {
+    const values = accountFields[profile.id] || {}
+    const origin = accountOriginFor(profile)
+    if (!origin) {
+      setAccountMessage(profile.id, 'error', t.settings.accounts.fillAll)
+      pushToast('error', t.settings.accounts.fillAll)
+      return
+    }
+    const provided = profile.fields.some((field) => String(values[field.key] || '').trim())
+    if (provided && profile.fields.some((field) => !String(values[field.key] || '').trim())) {
+      setAccountMessage(profile.id, 'error', t.settings.accounts.fillAll)
+      pushToast('error', t.settings.accounts.fillAll)
+      return
+    }
+    setAccountBusy((prev) => ({ ...prev, [profile.id]: 'test' }))
+    try {
+      const fields: Record<string, string> = {}
+      if (provided) {
+        for (const field of profile.fields) fields[field.key] = String(values[field.key] || '')
+      }
+      const result = await window.pulse.lmsTestAccount({
+        profileId: profile.id,
+        origin,
+        fields
+      })
+      clearAccountPasswords(profile)
+      const text = result.ok ? t.settings.accounts.testSuccess : t.settings.accounts.testFailed
+      setAccountMessage(profile.id, result.ok ? 'ok' : 'error', text)
+      pushToast(result.ok ? 'success' : 'error', text)
+    } catch {
+      clearAccountPasswords(profile)
+      setAccountMessage(profile.id, 'error', t.settings.accounts.testFailed)
+      pushToast('error', t.settings.accounts.testFailed)
+    } finally {
+      setAccountBusy((prev) => ({ ...prev, [profile.id]: undefined }))
+    }
+  }
+
+  const removeAccount = async (
+    profile: LmsAuthProfile,
+    saved: LmsAccountSummary | undefined
+  ): Promise<void> => {
+    if (!saved) return
+    setAccountBusy((prev) => ({ ...prev, [profile.id]: 'remove' }))
+    try {
+      await window.pulse.lmsRemoveAccount(profile.id, saved.origin)
+      setAccounts((prev) =>
+        prev.filter(
+          (item) => !(item.profileId === saved.profileId && item.origin === saved.origin)
+        )
+      )
+      clearAccountPasswords(profile)
+      setAccountMessage(profile.id, 'ok', t.settings.accounts.removedMessage)
+      pushToast('success', t.settings.accounts.removedMessage)
+      await reloadAccounts()
+    } catch {
+      setAccountMessage(profile.id, 'error', t.settings.accounts.removeFailed)
+      pushToast('error', t.settings.accounts.removeFailed)
+    } finally {
+      setAccountBusy((prev) => ({ ...prev, [profile.id]: undefined }))
+    }
+  }
+
   const tabs: Array<{ id: Tab; label: string; icon: React.ReactNode }> = [
     { id: 'general', label: t.settings.tabs.general, icon: <Settings2 size={15} /> },
     { id: 'speed', label: t.settings.tabs.speed, icon: <Gauge size={15} /> },
     { id: 'proxy', label: t.settings.tabs.proxy, icon: <Network size={15} /> },
     { id: 'appearance', label: t.settings.tabs.appearance, icon: <Monitor size={15} /> },
     { id: 'tools', label: t.settings.tabs.tools, icon: <Wrench size={15} /> },
+    { id: 'accounts', label: t.settings.tabs.accounts, icon: <KeyRound size={15} /> },
     { id: 'about', label: t.settings.tabs.about, icon: <Info size={15} /> }
   ]
 
@@ -1238,6 +1438,205 @@ export function SettingsModal(): React.JSX.Element {
             </div>
           ) : null}
 
+          {tab === 'accounts' ? (
+            <div className="space-y-4">
+              <div>
+                <h3 className="text-[15px] font-semibold">{t.settings.accounts.title}</h3>
+                <p className="mt-1 text-[11.5px] leading-relaxed text-muted">
+                  {t.settings.accounts.description}
+                </p>
+              </div>
+
+              <div className="grid gap-2 sm:grid-cols-3">
+                <div className="flex items-start gap-2 rounded-xl border border-line bg-elev/25 px-3 py-2.5 text-[10px] leading-relaxed text-faint">
+                  <ShieldCheck size={13} className="mt-[1px] shrink-0 text-ok" />
+                  {t.settings.accounts.encryptedNote}
+                </div>
+                <div className="flex items-start gap-2 rounded-xl border border-line bg-elev/25 px-3 py-2.5 text-[10px] leading-relaxed text-faint">
+                  <Info size={13} className="mt-[1px] shrink-0 text-faint" />
+                  {t.settings.accounts.exportNote}
+                </div>
+                <div className="flex items-start gap-2 rounded-xl border border-line bg-elev/25 px-3 py-2.5 text-[10px] leading-relaxed text-faint">
+                  <Globe2 size={13} className="mt-[1px] shrink-0 text-brand" />
+                  {t.settings.accounts.captureNote}
+                </div>
+              </div>
+
+              {accountsLoading ? (
+                <div className="flex items-center gap-2 rounded-xl border border-line bg-elev/25 px-3 py-2.5 text-[11px] text-muted">
+                  <Loader2 size={14} className="animate-spin text-brand" />
+                  {t.settings.accounts.loading}
+                </div>
+              ) : null}
+
+              {accountsLoadError ? (
+                <div className="flex items-center gap-2 rounded-xl border border-bad/25 bg-bad/8 px-3 py-2.5 text-[11px] text-bad">
+                  <AlertTriangle size={14} />
+                  {t.settings.accounts.loadFailed}
+                </div>
+              ) : null}
+
+              {!accountsLoading && !accountsLoadError && !accountProfiles.length ? (
+                <p className="text-[11px] text-faint">{t.settings.accounts.loadFailed}</p>
+              ) : null}
+
+              {accountProfiles.map((profile) => {
+                const values = accountFields[profile.id] || {}
+                const originValue = profile.fixedOrigin
+                  ? profile.origins[0] || ''
+                  : accountOrigins[profile.id] ?? profile.origins[0] ?? ''
+                const saved = accounts.find(
+                  (item) =>
+                    item.profileId === profile.id && originKey(item.origin) === originKey(originValue)
+                )
+                const busyState = accountBusy[profile.id]
+                const message = accountMessages[profile.id]
+                return (
+                  <section key={profile.id} className="rounded-xl border border-line bg-elev/25 p-4">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 text-[13px] font-semibold">
+                          <KeyRound size={14} className="text-brand" />
+                          {profile.name}
+                        </div>
+                        {profile.fixedOrigin ? (
+                          <div className="mt-0.5 text-[10px] text-faint" dir="ltr">
+                            {originValue}
+                          </div>
+                        ) : null}
+                      </div>
+                      <div className="text-end">
+                        <span
+                          className={cn(
+                            'chip py-0! text-[9.5px]!',
+                            saved ? 'border-ok/25! text-ok!' : 'text-faint!'
+                          )}
+                        >
+                          {saved ? t.settings.accounts.statusSaved : t.settings.accounts.statusEmpty}
+                        </span>
+                        <div className="mt-1 text-[10px] text-muted">
+                          {saved ? t.settings.accounts.savedAs.replace('{id}', saved.displayId) : ''}
+                        </div>
+                      </div>
+                    </div>
+
+                    {!profile.fixedOrigin ? (
+                      <label className="mt-3 block">
+                        <span className="mb-1 block text-[11px] text-faint">
+                          {t.settings.accounts.origin}
+                        </span>
+                        <input
+                          value={originValue}
+                          onChange={(e) =>
+                            setAccountOrigins((prev) => ({ ...prev, [profile.id]: e.target.value }))
+                          }
+                          placeholder="https://example.com"
+                          className="field h-9 w-full px-3 text-[12px]"
+                          dir="ltr"
+                          disabled={!!busyState}
+                          spellCheck={false}
+                        />
+                      </label>
+                    ) : null}
+
+                    <div
+                      className={cn(
+                        'mt-3 grid gap-3',
+                        profile.fields.length > 1 ? 'sm:grid-cols-2' : ''
+                      )}
+                    >
+                      {profile.fields.map((field) => {
+                        const fieldLabel =
+                          t.settings.accounts.fields[
+                            field.key as keyof typeof t.settings.accounts.fields
+                          ] || field.key
+                        return (
+                          <label key={field.key} className="block">
+                            <span className="mb-1 block text-[11px] text-faint">{fieldLabel}</span>
+                            <input
+                              type={field.type === 'password' ? 'password' : 'text'}
+                              value={values[field.key] || ''}
+                              onChange={(e) => setAccountValue(profile.id, field.key, e.target.value)}
+                              autoComplete={field.autocomplete}
+                              className="field h-9 w-full px-3 text-[12px]"
+                              dir="ltr"
+                              disabled={!!busyState}
+                              spellCheck={false}
+                            />
+                          </label>
+                        )
+                      })}
+                    </div>
+
+                    <p className="mt-2.5 flex items-start gap-1.5 text-[10px] leading-relaxed text-faint">
+                      <Info size={11} className="mt-[1px] shrink-0" />
+                      {t.settings.accounts.passwordReentry}
+                    </p>
+
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        className="btn btn-primary h-8 px-3 text-[10.5px]"
+                        onClick={() => void saveAccount(profile)}
+                        disabled={!!busyState}
+                      >
+                        {busyState === 'save' ? (
+                          <Loader2 size={12} className="animate-spin" />
+                        ) : (
+                          <Check size={13} />
+                        )}
+                        {busyState === 'save'
+                          ? t.settings.accounts.saving
+                          : t.settings.accounts.save}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-soft h-8 px-3 text-[10.5px]"
+                        onClick={() => void testAccount(profile)}
+                        disabled={!!busyState}
+                      >
+                        {busyState === 'test' ? (
+                          <Loader2 size={12} className="animate-spin" />
+                        ) : (
+                          <ShieldCheck size={13} />
+                        )}
+                        {busyState === 'test'
+                          ? t.settings.accounts.testing
+                          : t.settings.accounts.test}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost ms-auto h-8 px-3 text-[10.5px] text-bad"
+                        onClick={() => void removeAccount(profile, saved)}
+                        disabled={!saved || !!busyState}
+                      >
+                        {busyState === 'remove' ? (
+                          <Loader2 size={12} className="animate-spin" />
+                        ) : (
+                          <Trash2 size={13} />
+                        )}
+                        {t.settings.accounts.remove}
+                      </button>
+                    </div>
+
+                    {message ? (
+                      <div
+                        className={cn(
+                          'mt-2.5 rounded-lg border px-2.5 py-2 text-[10.5px] leading-relaxed',
+                          message.level === 'ok'
+                            ? 'border-ok/25 bg-ok/8 text-ok'
+                            : 'border-bad/25 bg-bad/8 text-bad'
+                        )}
+                      >
+                        {message.text}
+                      </div>
+                    ) : null}
+                  </section>
+                )
+              })}
+            </div>
+          ) : null}
+
           {tab === 'about' ? (
             <div className="space-y-4">
               <div className="rounded-xl border border-line bg-elev/25 p-4">
@@ -1331,7 +1730,7 @@ export function SettingsModal(): React.JSX.Element {
         <button type="button" className="btn btn-ghost h-9 px-3.5 text-[13px]" onClick={() => setSettingsOpen(false)}>
           {t.settings.close}
         </button>
-        {tab !== 'about' ? (
+        {tab !== 'about' && tab !== 'accounts' ? (
           <button type="button" className="btn btn-primary h-9 px-4 text-[13px]" onClick={save}>
             <Check size={14} />
             {t.settings.save}

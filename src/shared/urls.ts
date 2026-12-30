@@ -15,6 +15,75 @@ const VIDEO_PLATFORM_HOSTS = [
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '0.0.0.0', '[::]'])
 
+const CLASSINO_HOST = 'panel.classino.com'
+const CLASSINO_ID = /[0-9a-f]{8}-[0-9a-f-]{27,}/i
+const LMS_SESSION_SEGMENTS = new Set(['session', 'sessions', 'lesson', 'lessons'])
+const LMS_PAGE_SUFFIXES = new Set(['video', 'watch', 'play'])
+const LMS_ID_SEGMENT = /^[A-Za-z0-9_-]{4,}$/
+const FILE_EXTENSION_SEGMENT = /\.[A-Za-z0-9]{1,8}$/
+
+/** Information extracted from a recognized course or learning-platform video page. */
+export interface LmsPageInfo {
+  host: string
+  resourceId?: string
+  profileHint?: string
+}
+
+function decodePathSegment(value: string): string {
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    return value
+  }
+}
+
+/**
+ * Recognize a course session video page. Built-in profile hosts get a profile
+ * hint; other hosts are matched by the generic session/lesson URL shape so the
+ * browser capture fallback can be offered without site-specific code.
+ */
+export function lmsPageInfo(raw: string): LmsPageInfo | null {
+  if (!raw || raw.length > 4096) return null
+  let url: URL
+  try {
+    url = new URL(raw)
+  } catch {
+    return null
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return null
+  const host = url.hostname.toLowerCase()
+  if (!host) return null
+
+  const rawSegments = url.pathname.split('/').filter(Boolean).map(decodePathSegment)
+  if (!rawSegments.length) return null
+  if (FILE_EXTENSION_SEGMENT.test(rawSegments[rawSegments.length - 1])) return null
+
+  if (host === CLASSINO_HOST) {
+    const match = url.pathname.match(
+      /^\/my-courses\/sessions\/([0-9a-f]{8}-[0-9a-f-]{27,})(?:\/video)?\/?$/i
+    )
+    if (match) {
+      const resourceId = match[1].match(CLASSINO_ID)?.[0] || match[1]
+      return { host, resourceId, profileHint: 'classino' }
+    }
+  }
+
+  const lower = rawSegments.map((segment) => segment.toLowerCase())
+  for (let index = 0; index < lower.length - 1; index++) {
+    if (!LMS_SESSION_SEGMENTS.has(lower[index])) continue
+    const resourceId = rawSegments[index + 1]
+    if (!LMS_ID_SEGMENT.test(resourceId)) continue
+    const after = lower.length - (index + 2)
+    if (after === 0) return { host, resourceId }
+    if (after === 1 && LMS_PAGE_SUFFIXES.has(lower[index + 2])) return { host, resourceId }
+  }
+  return null
+}
+
+export function isLmsPageUrl(raw: string): boolean {
+  return lmsPageInfo(raw) !== null
+}
+
 /** Maximum number of links accepted in one batch. */
 export const MAX_BATCH_URLS = 200
 
@@ -70,6 +139,7 @@ export function isDirectBatchUrl(raw: string): boolean {
     if (url.protocol !== 'http:' && url.protocol !== 'https:') return false
     if (!url.hostname) return false
     if (isLocalHostname(url.hostname)) return false
+    if (isLmsPageUrl(raw)) return false
     return !isVideoPlatformUrl(url.toString())
   } catch {
     return false

@@ -8,12 +8,15 @@ import {
   ChevronDown,
   ClipboardPaste,
   Clock,
+  ExternalLink,
   File as FileIcon,
   FileUp,
   Film,
   Folder,
   FolderOpen,
   Globe,
+  GraduationCap,
+  KeyRound,
   Link2,
   List,
   ListChecks,
@@ -36,6 +39,7 @@ import type {
   FtpConnectInput,
   FtpEntry,
   LocalDirEntry,
+  LmsProbeResult,
   ProbeResult,
   YoutubeFormatOption,
   YoutubeProbe
@@ -45,6 +49,7 @@ import {
   MAX_BATCH_URLS,
   expandUrlPattern,
   isDirectBatchUrl,
+  isLmsPageUrl,
   manifestKind,
   type UrlPatternKind
 } from '@shared/urls'
@@ -128,6 +133,19 @@ function localDateTimeInput(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
+function sanitizeLmsName(value: string): string {
+  return String(value || '')
+    .replace(/[/\\:*?"<>|\u0000-\u001f]+/g, '-')
+    .trim()
+}
+
+/** Default course video name, matching the main process `<title>_<quality>` rule. */
+function lmsDefaultName(title: string, qualityLabel: string): string {
+  const base = sanitizeLmsName(title) || 'course-video'
+  const suffix = sanitizeLmsName(qualityLabel) || 'video'
+  return `${base}_${suffix}`
+}
+
 function videoIdFrom(url: string): string | undefined {
   try {
     const u = new URL(url)
@@ -144,8 +162,19 @@ function videoIdFrom(url: string): string | undefined {
 }
 
 export function AddDownloadModal(): React.JSX.Element {
-  const { addOpen, closeAdd, addInitial, t, settings, lang, pushToast, setSelectedId, setView, tasks } =
-    useApp()
+  const {
+    addOpen,
+    closeAdd,
+    addInitial,
+    t,
+    settings,
+    lang,
+    pushToast,
+    setSelectedId,
+    setView,
+    tasks,
+    openSettings
+  } = useApp()
   const copy = queueCopy[lang]
 
   const [tab, setTab] = useState<Tab>('link')
@@ -156,6 +185,9 @@ export function AddDownloadModal(): React.JSX.Element {
   const [scheduleDate, setScheduleDate] = useState('')
   const [fileName, setFileName] = useState('')
   const [probe, setProbe] = useState<ProbeResult | null>(null)
+  const [lms, setLms] = useState<LmsProbeResult | null>(null)
+  const [lmsQuality, setLmsQuality] = useState('')
+  const [lmsNameEdited, setLmsNameEdited] = useState(false)
   const [yt, setYt] = useState<YoutubeProbe | null>(null)
   const [selectedFormat, setSelectedFormat] = useState('best')
   const [analyzing, setAnalyzing] = useState(false)
@@ -234,6 +266,9 @@ export function AddDownloadModal(): React.JSX.Element {
     if (!addOpen) return
     setError(null)
     setProbe(null)
+    setLms(null)
+    setLmsQuality('')
+    setLmsNameEdited(false)
     setYt(null)
     setBusy(false)
     setAnalyzing(false)
@@ -311,16 +346,36 @@ export function AddDownloadModal(): React.JSX.Element {
       setError(t.add.errorUrl)
       return
     }
+    const coursePage = isLmsPageUrl(target)
     setAnalyzing(true)
     setError(null)
+    setProbe(null)
+    setLms(null)
+    setLmsQuality('')
+    setLmsNameEdited(false)
     try {
+      if (coursePage) {
+        const result = await window.pulse.probeLms(target)
+        setLms(result)
+        if (result.status === 'ready') {
+          const quality =
+            result.qualities.find((item) => item.id === result.defaultQuality) || result.qualities[0]
+          setLmsQuality(quality?.id || result.defaultQuality)
+          setFileName(lmsDefaultName(result.title, quality?.id || result.defaultQuality))
+        }
+        return
+      }
       const result = await window.pulse.probe(target)
       setProbe(result)
       setFileName(result.fileName)
       if (!/^magnet:/i.test(target)) setUrl(result.finalUrl || target)
     } catch (err) {
-      setProbe(null)
-      setError(cleanIpcError(err, t.add.errorProbe))
+      const message = cleanIpcError(err, t.add.errorProbe)
+      if (coursePage) {
+        setLms({ status: 'error', host: hostOf(target), message })
+      } else {
+        setError(message)
+      }
     } finally {
       setAnalyzing(false)
     }
@@ -796,6 +851,43 @@ export function AddDownloadModal(): React.JSX.Element {
           setBusy(false)
           return
         }
+        if (isLmsPageUrl(target)) {
+          if (!lms || lms.status !== 'ready') {
+            setError(t.add.lms.probeRequired)
+            setBusy(false)
+            return
+          }
+          const quality =
+            lms.qualities.find((item) => item.id === lmsQuality) ||
+            lms.qualities.find((item) => item.id === lms.defaultQuality) ||
+            lms.qualities[0]
+          if (!quality) {
+            setError(t.add.selectQuality)
+            setBusy(false)
+            return
+          }
+          const customName = fileName.trim().replace(/\.mp4$/i, '')
+          const task = await window.pulse.addDownload({
+            url: target,
+            kind: 'lms',
+            title: lms.title,
+            fileName: customName || undefined,
+            dir,
+            queueId,
+            lms: {
+              profileId: lms.profileId,
+              pageUrl: lms.pageUrl,
+              host: lms.host,
+              resourceId: lms.resourceId,
+              quality: quality.id,
+              qualityLabel: quality.label
+            },
+            start,
+            scheduledAt: scheduleDate ? new Date(scheduleDate).getTime() : undefined
+          })
+          finish(task.id, start)
+          return
+        }
         const headers: Record<string, string> = {}
         if (referer.trim()) headers.Referer = referer.trim()
         if (ua.trim()) headers['User-Agent'] = ua.trim()
@@ -901,6 +993,9 @@ export function AddDownloadModal(): React.JSX.Element {
   const selectedOption = yt?.formats.find((f) => f.id === selectedFormat)
   const videoFormats = yt?.formats.filter((f) => !f.audioOnly) || []
   const audioFormats = yt?.formats.filter((f) => f.audioOnly) || []
+  const courseUrl = isLmsPageUrl(url.trim())
+  const courseReady = lms?.status === 'ready'
+  const courseFormVisible = !courseUrl || courseReady
   const ftpInvalid = !ftpHost.trim() ||
     (ftpMode === 'download'
       ? ftpRemoteSelected?.type !== 'file'
@@ -987,6 +1082,9 @@ export function AddDownloadModal(): React.JSX.Element {
                     onChange={(e) => {
                       setUrl(e.target.value)
                       setProbe(null)
+                      setLms(null)
+                      setLmsQuality('')
+                      setLmsNameEdited(false)
                       setFileName('')
                     }}
                     onKeyDown={(e) => {
@@ -1018,7 +1116,177 @@ export function AddDownloadModal(): React.JSX.Element {
               </div>
             </Labeled>
 
-            {probe ? (
+            {courseUrl && analyzing ? (
+              <div className="flex items-center justify-center gap-2 rounded-xl border border-line bg-elev/30 py-6 text-[11px] text-muted">
+                <Loader2 size={15} className="animate-spin text-brand" />
+                {t.add.lms.probing}
+              </div>
+            ) : null}
+
+            {!analyzing && courseUrl && !lms ? (
+              <div className="flex items-start gap-2 rounded-xl border border-line bg-elev/25 px-3 py-2.5 text-[10px] leading-relaxed text-muted">
+                <GraduationCap size={14} className="mt-[1px] shrink-0 text-brand" />
+                <span className="min-w-0 flex-1">{t.add.lms.pageHint}</span>
+              </div>
+            ) : null}
+
+            {!analyzing && lms?.status === 'ready' ? (
+              <div className="anim-rise rounded-xl border border-line bg-elev/45 p-3">
+                <div className="flex items-start gap-3">
+                  <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand/12 text-brand">
+                    <GraduationCap size={18} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="chip border-brand/25! py-0! text-[9px]! text-brand!">
+                        {t.add.lms.badge}
+                      </span>
+                      <span className="chip py-0! text-[9px]!">{lms.profileName}</span>
+                      {lms.usedSavedAccount ? (
+                        <span className="chip py-0! text-[9px]!">
+                          <ShieldCheck size={9} />
+                          {t.add.lms.savedAccount}
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className="mt-1.5 text-[12px] font-semibold leading-snug" dir="auto">
+                      {lms.title}
+                    </div>
+                    <div className="mt-1 text-[10px] text-muted" dir="ltr">{lms.host}</div>
+                  </div>
+                </div>
+                {lms.qualities.length ? (
+                  <div className="mt-3">
+                    <div className="mb-1.5 text-[10.5px] font-semibold text-muted">
+                      {t.add.lms.quality}
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {lms.qualities.map((option) => {
+                        const active = option.id === lmsQuality
+                        return (
+                          <button
+                            key={option.id}
+                            type="button"
+                            onClick={() => {
+                              setLmsQuality(option.id)
+                              if (!lmsNameEdited) setFileName(lmsDefaultName(lms.title, option.id))
+                            }}
+                            className={cn(
+                              'flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-[10.5px] transition',
+                              active
+                                ? 'border-brand/50 bg-brand/10 font-semibold text-brand'
+                                : 'border-line bg-elev/25 text-muted hover:border-line2 hover:text-ink'
+                            )}
+                          >
+                            {active ? <Check size={11} strokeWidth={3} /> : null}
+                            {option.label}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
+            {!analyzing && lms?.status === 'auth-required' ? (
+              <div className="anim-rise space-y-3 rounded-xl border border-warn/30 bg-warn/8 p-3">
+                <div className="flex items-start gap-3">
+                  <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-warn/15 text-warn">
+                    <KeyRound size={18} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5 text-[12px] font-semibold">
+                      <span>{t.add.lms.authRequired}</span>
+                      <span className="chip py-0! text-[9px]!">{lms.profileName}</span>
+                    </div>
+                    <div className="mt-1 text-[10.5px] leading-relaxed text-muted">
+                      {t.add.lms.reason[lms.reason] || lms.message}
+                    </div>
+                    <div className="mt-1 text-[9.5px] text-faint" dir="ltr">{lms.host}</div>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    className="btn btn-primary h-8 px-3 text-[10.5px]"
+                    onClick={() => openSettings('accounts')}
+                  >
+                    <KeyRound size={13} />
+                    {t.add.lms.openSettings}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost h-8 px-3 text-[10.5px]"
+                    onClick={() => void window.pulse.openExternal(url.trim())}
+                  >
+                    <ExternalLink size={13} />
+                    {t.add.lms.openInBrowser}
+                  </button>
+                </div>
+              </div>
+            ) : null}
+
+            {!analyzing && lms?.status === 'capture-required' ? (
+              <div className="anim-rise space-y-3 rounded-xl border border-line bg-elev/40 p-3">
+                <div className="flex items-start gap-3">
+                  <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand/12 text-brand">
+                    <GraduationCap size={18} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[12px] font-semibold">{t.add.lms.captureRequired}</div>
+                    <div className="mt-1 text-[10.5px] leading-relaxed text-muted">
+                      {t.add.lms.captureSteps}
+                    </div>
+                    <div className="mt-1.5 text-[9.5px] leading-relaxed text-faint">
+                      {t.add.lms.extensionRequired}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    className="btn btn-primary h-8 px-3 text-[10.5px]"
+                    onClick={() => void window.pulse.openExternal(lms.pageUrl || url.trim())}
+                  >
+                    <ExternalLink size={13} />
+                    {t.add.lms.capturePage}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost h-8 px-3 text-[10.5px]"
+                    onClick={() => void analyzeLink()}
+                  >
+                    <RefreshCw size={13} />
+                    {t.add.lms.retry}
+                  </button>
+                </div>
+              </div>
+            ) : null}
+
+            {!analyzing && lms?.status === 'error' ? (
+              <div className="anim-rise rounded-xl border border-bad/25 bg-bad/8 p-3">
+                <div className="flex items-start gap-3">
+                  <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-bad/12 text-bad">
+                    <AlertCircle size={18} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[11.5px] font-semibold text-bad">{t.add.lms.errorTitle}</div>
+                    <div className="mt-1 text-[10.5px] leading-relaxed text-muted">{lms.message}</div>
+                    <button
+                      type="button"
+                      className="btn btn-ghost mt-2 h-8 px-3 text-[10.5px]"
+                      onClick={() => void analyzeLink()}
+                    >
+                      <RefreshCw size={13} />
+                      {t.add.lms.retry}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : null}
+
+            {!courseUrl && probe ? (
               <div className="anim-rise rounded-xl border border-line bg-elev/45 p-3">
                 <div className="flex items-center gap-3">
                   <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand/12 text-brand">
@@ -1042,84 +1310,98 @@ export function AddDownloadModal(): React.JSX.Element {
               </div>
             ) : null}
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Labeled label={t.add.fileName}>
-                <input
-                  value={fileName}
-                  onChange={(e) => setFileName(e.target.value)}
-                  placeholder={probe?.fileName || 'file.zip'}
-                  aria-label={t.add.fileName}
-                  className="field h-9 w-full px-3 text-[11.5px]"
-                  dir="auto"
-                />
-              </Labeled>
-              <Labeled label={t.add.saveTo}>
-                <div className="flex gap-1.5">
+            {courseFormVisible ? (
+              <>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <Labeled
+                    label={courseUrl ? t.add.lms.fileName : t.add.fileName}
+                    hint={courseUrl ? t.add.lms.fileNameHint : undefined}
+                  >
+                    <input
+                      value={fileName}
+                      onChange={(e) => {
+                        setFileName(e.target.value)
+                        if (courseUrl) setLmsNameEdited(true)
+                      }}
+                      placeholder={probe?.fileName || 'file.zip'}
+                      aria-label={courseUrl ? t.add.lms.fileName : t.add.fileName}
+                      className="field h-9 w-full px-3 text-[11.5px]"
+                      dir="auto"
+                    />
+                  </Labeled>
+                  <Labeled label={t.add.saveTo}>
+                    <div className="flex gap-1.5">
+                      <input
+                        value={dir}
+                        onChange={(e) => setDir(e.target.value)}
+                        aria-label={t.add.saveTo}
+                        className="field h-9 min-w-0 flex-1 px-3 text-[10.5px]"
+                        dir="ltr"
+                      />
+                      <button type="button" className="icon-btn h-9! w-9! border border-line" onClick={() => void chooseDir()} aria-label={t.add.browse}>
+                        <FolderOpen size={14} />
+                      </button>
+                    </div>
+                  </Labeled>
+                </div>
+
+                <Labeled label={t.add.scheduleOnce} hint={t.add.scheduleOnceHint}>
                   <input
-                    value={dir}
-                    onChange={(e) => setDir(e.target.value)}
-                    aria-label={t.add.saveTo}
-                    className="field h-9 min-w-0 flex-1 px-3 text-[10.5px]"
+                    type="datetime-local"
+                    value={scheduleDate}
+                    min={localDateTimeInput(new Date(Date.now() + 60_000))}
+                    onChange={(event) => setScheduleDate(event.target.value)}
+                    aria-label={t.add.scheduleOnce}
+                    className="field h-9 w-full px-3 text-[11.5px] sm:w-72"
                     dir="ltr"
                   />
-                  <button type="button" className="icon-btn h-9! w-9! border border-line" onClick={() => void chooseDir()} aria-label={t.add.browse}>
-                    <FolderOpen size={14} />
-                  </button>
-                </div>
-              </Labeled>
-            </div>
-
-            <Labeled label={t.add.scheduleOnce} hint={t.add.scheduleOnceHint}>
-              <input
-                type="datetime-local"
-                value={scheduleDate}
-                min={localDateTimeInput(new Date(Date.now() + 60_000))}
-                onChange={(event) => setScheduleDate(event.target.value)}
-                aria-label={t.add.scheduleOnce}
-                className="field h-9 w-full px-3 text-[11.5px] sm:w-72"
-                dir="ltr"
-              />
-              {scheduleDate ? <button type="button" onClick={() => setScheduleDate('')} className="mt-1 text-[10px] text-muted hover:text-ink">{t.add.clearSchedule}</button> : null}
-            </Labeled>
-
-            <div className="rounded-xl border border-line bg-elev/30 px-3.5 py-3">
-              <div className="flex items-center justify-between">
-                <div className="text-[11px] font-semibold">{t.add.connections}</div>
-                <div className="chip text-[10px]! text-brand! tabular">{connections}</div>
-              </div>
-              <input
-                type="range"
-                min={1}
-                max={32}
-                value={connections}
-                onChange={(e) => setConnections(Number(e.target.value))}
-                aria-label={t.add.connections}
-                className="mt-2.5 w-full accent-[var(--c-brand)]"
-                disabled={!!probe && !probe.resumable}
-              />
-              <div className="mt-0.5 text-[9.5px] text-faint">{t.add.connectionsHint}</div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setAdvanced((v) => !v)}
-              className="flex w-full items-center gap-1.5 text-[10.5px] font-medium text-muted transition hover:text-ink"
-            >
-              <ChevronDown size={13} className={cn('transition', advanced && 'rotate-180')} />
-              {t.add.advanced}
-            </button>
-            {advanced ? (
-              <div className="anim-rise grid grid-cols-1 gap-2.5 rounded-xl border border-line bg-elev/25 p-3 sm:grid-cols-3">
-                <Labeled label={t.add.referer} small>
-                  <input value={referer} onChange={(e) => setReferer(e.target.value)} aria-label={t.add.referer} className="field h-8 w-full px-2 text-[10.5px]" dir="ltr" />
+                  {scheduleDate ? <button type="button" onClick={() => setScheduleDate('')} className="mt-1 text-[10px] text-muted hover:text-ink">{t.add.clearSchedule}</button> : null}
                 </Labeled>
-                <Labeled label={t.add.userAgent} small>
-                  <input value={ua} onChange={(e) => setUa(e.target.value)} aria-label={t.add.userAgent} className="field h-8 w-full px-2 text-[10.5px]" dir="ltr" />
-                </Labeled>
-                <Labeled label={t.add.cookie} small>
-                  <input value={cookie} onChange={(e) => setCookie(e.target.value)} aria-label={t.add.cookie} className="field h-8 w-full px-2 text-[10.5px]" dir="ltr" />
-                </Labeled>
-              </div>
+
+                {!courseUrl ? (
+                  <>
+                    <div className="rounded-xl border border-line bg-elev/30 px-3.5 py-3">
+                      <div className="flex items-center justify-between">
+                        <div className="text-[11px] font-semibold">{t.add.connections}</div>
+                        <div className="chip text-[10px]! text-brand! tabular">{connections}</div>
+                      </div>
+                      <input
+                        type="range"
+                        min={1}
+                        max={32}
+                        value={connections}
+                        onChange={(e) => setConnections(Number(e.target.value))}
+                        aria-label={t.add.connections}
+                        className="mt-2.5 w-full accent-[var(--c-brand)]"
+                        disabled={!!probe && !probe.resumable}
+                      />
+                      <div className="mt-0.5 text-[9.5px] text-faint">{t.add.connectionsHint}</div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setAdvanced((v) => !v)}
+                      className="flex w-full items-center gap-1.5 text-[10.5px] font-medium text-muted transition hover:text-ink"
+                    >
+                      <ChevronDown size={13} className={cn('transition', advanced && 'rotate-180')} />
+                      {t.add.advanced}
+                    </button>
+                    {advanced ? (
+                      <div className="anim-rise grid grid-cols-1 gap-2.5 rounded-xl border border-line bg-elev/25 p-3 sm:grid-cols-3">
+                        <Labeled label={t.add.referer} small>
+                          <input value={referer} onChange={(e) => setReferer(e.target.value)} aria-label={t.add.referer} className="field h-8 w-full px-2 text-[10.5px]" dir="ltr" />
+                        </Labeled>
+                        <Labeled label={t.add.userAgent} small>
+                          <input value={ua} onChange={(e) => setUa(e.target.value)} aria-label={t.add.userAgent} className="field h-8 w-full px-2 text-[10.5px]" dir="ltr" />
+                        </Labeled>
+                        <Labeled label={t.add.cookie} small>
+                          <input value={cookie} onChange={(e) => setCookie(e.target.value)} aria-label={t.add.cookie} className="field h-8 w-full px-2 text-[10.5px]" dir="ltr" />
+                        </Labeled>
+                      </div>
+                    ) : null}
+                  </>
+                ) : null}
+              </>
             ) : null}
           </div>
         ) : null}

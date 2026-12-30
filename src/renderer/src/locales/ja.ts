@@ -16,6 +16,7 @@ const ja: Dict = {
     youtube: '動画と音声',
     torrents: 'トレント',
     direct: 'ダイレクトリンク',
+    lms: 'コース動画',
     ftp: 'FTP',
     github: 'GitHub',
     manga: 'マンファ', podcast: 'ポッドキャスト', nyaa: 'Nyaa RSS', share: 'Pulse共有',
@@ -288,7 +289,36 @@ const ja: Dict = {
     errorProbe: 'このリンクを分析できませんでした。',
     errorTorrent: 'このトレントを読み取れませんでした。',
     best: '最高画質',
-    audioTrack: 'オーディオ'
+    audioTrack: 'オーディオ',
+    lms: {
+      badge: 'コース動画',
+      pageLabel: 'コース動画リンク',
+      pageHint: '対応している学習サイトのレッスンページのリンクを貼り付けるか、ブラウザ拡張機能でストリームをキャプチャしてください。',
+      probing: 'コースページを確認中...',
+      ready: 'コース動画の準備ができました',
+      authRequired: 'ログインが必要です',
+      captureRequired: 'ブラウザでのキャプチャが必要です',
+      errorTitle: 'このコースリンクを確認できませんでした',
+      quality: '動画品質',
+      openInBrowser: 'ブラウザで開く',
+      openSettings: '設定のアカウントを開く',
+      captureSteps: 'ブラウザでレッスンを開き、Pulse 拡張機能を有効にしたまま動画を数秒再生してください。Pulse がストリームを自動でキャプチャし、ダウンロードを一覧に追加します。',
+      extensionRequired: 'このサイトのストリームをキャプチャするには、Pulse ブラウザ拡張機能をインストールして有効にしてください。',
+      profile: 'サイトプロファイル',
+      savedAccount: '保存済みアカウント',
+      fileName: 'ファイル名',
+      fileNameHint: '.mp4 拡張子付きで保存されます。',
+      retry: '再確認',
+      probeRequired: 'ダウンロードを準備するには、先にこのコースリンクを確認してください。',
+      capturePage: 'レッスンページを開く',
+      host: 'ホスト',
+      reason: {
+        'missing-account': '設定のアカウントでこのサイトのアカウントを追加し、もう一度リンクを確認してください。',
+        'invalid-credentials': '保存済みのログインが拒否されました。設定のアカウントで更新してください。',
+        'secure-storage-unavailable': 'このシステムではセキュアストレージを利用できないため、アカウントを使用できません。',
+        network: 'コースサイトに接続できませんでした。接続を確認して再試行してください。'
+      }
+    }
   },
   github: {
     title: 'GitHub',
@@ -381,6 +411,7 @@ const ja: Dict = {
       proxy: 'プロキシ',
       appearance: '外観',
       tools: 'ツール',
+      accounts: 'アカウント',
       about: 'バージョン情報'
     },
     general: {
@@ -531,6 +562,40 @@ const ja: Dict = {
       browserFirefoxUnavailable: 'Firefox 拡張機能のファイルが見つかりません',
       browserYoutubeCookiesHint: '拡張機能から送信された YouTube リンクにはブラウザの YouTube クッキーがタスクに添付され、サインイン確認が必要な動画も追加設定なしでダウンロードできます。クッキーはタスクと一緒にこのコンピューター内に留まります。',
       browserError: 'ブラウザ連携を開始できませんでした'
+    },
+    accounts: {
+      title: 'コースアカウント',
+      description: '対応する学習サイトにログインすると、Pulse が保護されたコース動画を準備できます。',
+      loading: 'アカウントを読み込み中...',
+      loadFailed: 'コースアカウントを読み込めませんでした。',
+      statusSaved: '保存済みアカウント',
+      statusEmpty: '保存済みアカウントはありません',
+      savedAs: '{id} として保存',
+      save: 'アカウントを保存',
+      test: 'ログインをテスト',
+      remove: 'アカウントを削除',
+      saving: '保存中...',
+      testing: 'テスト中...',
+      savedMessage: 'アカウントをこのデバイスに保存しました。',
+      removedMessage: 'アカウントを削除しました。',
+      testSuccess: 'ログインに成功しました。',
+      testFailed: 'ログインに失敗しました。',
+      saveFailed: 'アカウントを保存できませんでした。',
+      removeFailed: 'アカウントを削除できませんでした。',
+      fillAll: 'すべての項目を入力してください。',
+      passwordReentry: '保存済みアカウントを変更するにはパスワードを再入力してください。パスワードは保存後に表示されません。',
+      encryptedNote: '認証情報はこのデバイス上でのみ暗号化されます。',
+      exportNote: 'アカウントは設定のエクスポートとインポートに含まれません。',
+      captureNote: 'ブラウザ拡張機能のキャプチャは保存済みアカウントなしでも動作します。',
+      secureStorageUnavailable: 'このシステムではセキュアストレージを利用できません。Pulse はここにアカウントを保存できません。',
+      origin: 'サイトのアドレス',
+      fields: {
+        mobile: '携帯電話番号',
+        username: 'ユーザー名',
+        email: 'メール',
+        login: 'ログイン',
+        password: 'パスワード'
+      }
     },
     about: {
       built: 'Windows、macOS、Linux 向けのダウンロードマネージャー。',
@@ -767,6 +832,16 @@ const ja: Dict = {
       arch: 'ローリングリリースの自分で作るディストリビューション。最小限のライブ環境とインストーラー。',
       kali: 'セキュリティテストやデジタルフォレンジック、ペネトレーションテスト学習向けの Debian ベース。',
       windows: 'Microsoft は直接の ISO リンクを公開していません。Windows 11 の公式イメージは Microsoft のウェブサイトから取得してください。'
+    }
+  },
+  lms: {
+    kind: 'コース動画',
+    errors: {
+      missingAccount: '設定のアカウントでこのコースサイトにログインしてください。',
+      invalidCredentials: '保存済みのログインが拒否されました。設定のアカウントで更新してください。',
+      captureAgain: 'キャプチャしたストリームの有効期限が切れました。ブラウザでレッスンをもう一度再生してキャプチャしてください。',
+      encryptedStream: 'このストリームは暗号化されているためダウンロードできません。',
+      network: 'コースサイトに接続できませんでした。'
     }
   },
   common: {

@@ -47,6 +47,8 @@ function matchesView(task: DownloadTask, view: ViewId): boolean {
       return task.kind === 'torrent'
     case 'direct':
       return task.kind === 'http'
+    case 'lms':
+      return task.kind === 'lms'
     case 'ftp':
       return task.kind === 'ftp'
     default:
@@ -689,6 +691,12 @@ const TaskRow = memo(function TaskRow({
     if (task.podcast?.showTitle) metaParts.push(task.podcast.showTitle)
     if (task.podcast?.publisher) metaParts.push(task.podcast.publisher)
     if (task.podcast?.duration) metaParts.push(`${Math.floor(task.podcast.duration / 60)}:${String(Math.floor(task.podcast.duration % 60)).padStart(2, '0')}`)
+  } else if (task.kind === 'lms') {
+    metaParts.push(t.lms.kind)
+    if (task.lms?.qualityLabel || task.lms?.quality) {
+      metaParts.push(task.lms.qualityLabel || task.lms.quality || '')
+    }
+    if (task.lms?.host) metaParts.push(task.lms.host)
   } else if (task.kind === 'torrent') {
     metaParts.push(`${task.torrent?.peers ?? 0} ${t.row.peers}`)
     if (task.torrent?.files?.length) metaParts.push(`${task.torrent.files.length} ${t.detail.files}`)

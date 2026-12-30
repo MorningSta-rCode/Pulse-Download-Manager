@@ -5,6 +5,7 @@ import {
   FileText,
   Film,
   Globe,
+  GraduationCap,
   Image as ImageIcon,
   Magnet,
   Music,
@@ -55,7 +56,9 @@ export function KindIcon({ task, size = 42 }: { task: DownloadTask; size?: numbe
 
   let Icon: typeof Globe = Globe
 
-  if (task.kind === 'podcast') {
+  if (task.kind === 'lms') {
+    Icon = GraduationCap
+  } else if (task.kind === 'podcast') {
     Icon = Podcast
   } else if (task.kind === 'youtube') {
     Icon = Youtube

@@ -429,6 +429,18 @@ export function DetailPanel(): React.JSX.Element {
                   />
                 </>
               ) : null}
+              {task.kind === 'lms' && task.lms ? (
+                <>
+                  <Meta label={t.add.lms.profile} value={task.lms.profileId} />
+                  {task.lms.qualityLabel || task.lms.quality ? (
+                    <Meta
+                      label={t.add.lms.quality}
+                      value={task.lms.qualityLabel || task.lms.quality || ''}
+                    />
+                  ) : null}
+                  {task.lms.host ? <Meta label={t.add.lms.host} value={task.lms.host} mono /> : null}
+                </>
+              ) : null}
               {task.kind === 'podcast' && task.podcast ? (
                 <div className="mt-3 rounded-lg border border-line/70 bg-panel/50 p-3">
                   <div className="text-[11px] font-semibold">{task.podcast.showTitle}</div>

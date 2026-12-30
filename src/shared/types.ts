@@ -3,7 +3,97 @@
  * React renderer. Keep this file free of Node / DOM specific imports.
  */
 
-export type TaskKind = 'http' | 'youtube' | 'podcast' | 'torrent' | 'ftp'
+export type TaskKind = 'http' | 'youtube' | 'podcast' | 'torrent' | 'ftp' | 'lms'
+
+export interface LmsTaskMeta {
+  /** Built-in profile id (for example classino) or capture for extension captures. */
+  profileId: string
+  pageUrl: string
+  host: string
+  resourceId?: string
+  quality?: string
+  qualityLabel?: string
+  /** Captured stream URL. Profile tasks resolve a fresh URL on every start. */
+  streamUrl?: string
+  manifest?: 'hls' | 'mp4'
+  captured?: boolean
+  capturedAt?: number
+}
+
+export interface LmsAuthField {
+  key: string
+  type: 'text' | 'password'
+  autocomplete: string
+  /** Key in the renderer translation table. */
+  labelKey: string
+}
+
+export interface LmsAuthProfile {
+  id: string
+  name: string
+  origins: string[]
+  fixedOrigin: boolean
+  fields: LmsAuthField[]
+}
+
+export interface LmsAccountSummary {
+  id: string
+  profileId: string
+  origin: string
+  /** Safe display identifier, never the stored password or full secret. */
+  displayId: string
+  updatedAt: number
+}
+
+export interface LmsAccountInput {
+  profileId: string
+  origin?: string
+  fields: Record<string, string>
+}
+
+export interface LmsQualityOption {
+  id: string
+  label: string
+}
+
+export type LmsProbeResult =
+  | {
+      status: 'ready'
+      profileId: string
+      profileName: string
+      host: string
+      resourceId: string
+      title: string
+      pageUrl: string
+      qualities: LmsQualityOption[]
+      defaultQuality: string
+      usedSavedAccount: boolean
+    }
+  | {
+      status: 'auth-required'
+      profileId: string
+      profileName: string
+      host: string
+      reason:
+        | 'missing-account'
+        | 'invalid-credentials'
+        | 'secure-storage-unavailable'
+        | 'network'
+      message: string
+    }
+  | {
+      status: 'capture-required'
+      profileId?: string
+      host: string
+      pageUrl: string
+      message: string
+    }
+  | { status: 'error'; host: string; message: string }
+
+export interface LmsAccountTestResult {
+  ok: boolean
+  message: string
+}
 
 export type TaskStatus =
   | 'queued'
@@ -514,6 +604,7 @@ export interface DownloadTask {
   }
   torrent?: TorrentMeta
   ftp?: FtpMeta
+  lms?: LmsTaskMeta
   checksum?: string
   order: number
   /** Queue that controls when this download may start. */
@@ -606,7 +697,18 @@ export interface ProbeResult {
 
 export interface AddDownloadInput {
   url: string
-  kind?: 'auto' | 'http' | 'youtube' | 'vod'
+  kind?: 'auto' | 'http' | 'youtube' | 'vod' | 'lms'
+  lms?: {
+    profileId: string
+    pageUrl: string
+    host: string
+    resourceId?: string
+    quality?: string
+    qualityLabel?: string
+    streamUrl?: string
+    manifest?: 'hls' | 'mp4'
+    captured?: boolean
+  }
   podcast?: {
     showTitle: string
     episodeTitle: string
@@ -961,6 +1063,12 @@ export interface PulseAPI {
   snapshot(): Promise<AppSnapshot>
   probe(url: string, headers?: Record<string, string>): Promise<ProbeResult>
   probeYoutube(url: string, headers?: Record<string, string>): Promise<YoutubeProbe>
+  probeLms(url: string): Promise<LmsProbeResult>
+  lmsProfiles(): Promise<LmsAuthProfile[]>
+  lmsAccounts(): Promise<LmsAccountSummary[]>
+  lmsSaveAccount(input: LmsAccountInput): Promise<LmsAccountSummary>
+  lmsRemoveAccount(profileId: string, origin: string): Promise<void>
+  lmsTestAccount(input: LmsAccountInput): Promise<LmsAccountTestResult>
   addDownload(input: AddDownloadInput): Promise<DownloadTask>
   addTorrent(input: AddTorrentInput): Promise<DownloadTask>
   probeFtp(input: FtpConnectInput): Promise<FtpProbeResult>

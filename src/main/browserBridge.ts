@@ -6,6 +6,7 @@ import { WebSocket, WebSocketServer, type RawData } from 'ws'
 import type { BrowserCookie, BrowserStatus, DownloadTask } from '@shared/types'
 import type { DownloadManager } from './manager'
 import { isYoutubeUrl } from './util'
+import { cleanLmsCaptureMeta, type LmsCaptureMeta } from './lms/capture'
 
 /**
  * Localhost bridge used by the Pulse browser extensions.
@@ -537,6 +538,21 @@ export class BrowserBridge {
           })
           return
         }
+        // Course capture metadata is optional; when present it must be a
+        // recognized LMS page plus a valid HLS or MP4 stream, otherwise the
+        // request is rejected instead of silently falling back.
+        let lmsMeta: LmsCaptureMeta | null = null
+        if (message.lms !== undefined) {
+          lmsMeta = cleanLmsCaptureMeta(message.lms)
+          if (!lmsMeta) {
+            this.respond(state.ws, {
+              type: 'error',
+              requestId,
+              message: 'Invalid course capture request'
+            })
+            return
+          }
+        }
         const result = await this.addOne(
           cleanUrl(message.url),
           cleanFileName(message.fileName),
@@ -547,7 +563,8 @@ export class BrowserBridge {
           cleanText(message.title, 240),
           true,
           undefined,
-          cleanCookieJar(message.cookieJar)
+          cleanCookieJar(message.cookieJar),
+          lmsMeta
         )
         this.respond(state.ws, {
           type: result.ok ? 'result' : 'error',
@@ -702,22 +719,34 @@ export class BrowserBridge {
     title = '',
     notify = true,
     collected?: DownloadTask[],
-    cookieJar?: BrowserCookie[]
+    cookieJar?: BrowserCookie[],
+    lms?: LmsCaptureMeta | null
   ): Promise<AddResult> {
-    if (!url) return { ok: false, error: 'Enter a valid HTTP or HTTPS link' }
+    if (!url && !lms) return { ok: false, error: 'Enter a valid HTTP or HTTPS link' }
     // A structured jar from the extension is only meaningful for YouTube
     // tasks, where the engine turns it into a yt-dlp --cookies file. Other
     // tasks keep receiving the plain Cookie header as before.
     const jar =
-      cookieJar && cookieJar.length && (isYoutubeUrl(url) || media) ? cookieJar : undefined
+      cookieJar && cookieJar.length && (isYoutubeUrl(url || '') || media) ? cookieJar : undefined
     const headers: Record<string, string> = {}
     if (userAgent) headers['User-Agent'] = userAgent
     if (referrer) headers.Referer = referrer
     if (cookies && !jar) headers.Cookie = cookies
+    const sourceUrl = lms ? lms.streamUrl : (url as string)
     try {
       const task = await this.manager.addDownload({
-        url,
-        kind: media ? 'vod' : undefined,
+        url: sourceUrl,
+        kind: lms ? 'lms' : media ? 'vod' : undefined,
+        lms: lms
+          ? {
+              profileId: 'capture',
+              pageUrl: lms.pageUrl,
+              host: lms.host,
+              streamUrl: lms.streamUrl,
+              manifest: lms.manifest,
+              captured: true
+            }
+          : undefined,
         fileName: fileName || undefined,
         title: title || undefined,
         headers: Object.keys(headers).length ? headers : undefined,
@@ -727,7 +756,7 @@ export class BrowserBridge {
       // Batch link grabs ("Download all links with Pulse") always open the filter popup
       // instead of probing/auto-starting dozens of webpage links.
       const skipPrompt =
-        notify && (await this.shouldAutoStart(task, url, headers, media))
+        notify && (await this.shouldAutoStart(task, sourceUrl, headers, media || !!lms))
       if (skipPrompt) {
         this.manager.startTasksNow([task.id])
       } else if (notify) {

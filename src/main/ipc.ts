@@ -11,6 +11,7 @@ import type {
   BrowserStatus,
   DownloadTask,
   FtpConnectInput,
+  LmsAccountInput,
   MainEvent,
   Settings,
   UpdateInfo
@@ -138,6 +139,20 @@ export function registerIpc(
   handle(IP.probeYoutube, (url: string, headers?: Record<string, string>) =>
     manager.youtube.probe(url, headers)
   )
+
+  handle(IP.probeLms, (url: string) => manager.probeLms(url))
+
+  handle(IP.lmsProfiles, () => manager.lmsProfiles())
+
+  handle(IP.lmsAccounts, () => manager.lmsAccounts())
+
+  handle(IP.lmsSaveAccount, (input: LmsAccountInput) => manager.lmsSaveAccount(input))
+
+  handle(IP.lmsRemoveAccount, (profileId: string, origin: string) =>
+    manager.lmsRemoveAccount(profileId, origin)
+  )
+
+  handle(IP.lmsTestAccount, (input: LmsAccountInput) => manager.lmsTestAccount(input))
 
   handle(IP.addDownload, (input: AddDownloadInput) => manager.addDownload(input))
 

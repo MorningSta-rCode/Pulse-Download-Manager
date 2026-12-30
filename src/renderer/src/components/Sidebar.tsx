@@ -14,6 +14,7 @@ import {
   FolderOpen,
   GitBranch,
   Globe,
+  GraduationCap,
   HardDrive,
   Image as ImageIcon,
   LayoutGrid,
@@ -116,6 +117,7 @@ export function Sidebar(): React.JSX.Element {
       podcast: 0,
       torrents: 0,
       direct: 0,
+      lms: 0,
       ftp: 0,
       video: 0,
       audio: 0,
@@ -133,6 +135,7 @@ export function Sidebar(): React.JSX.Element {
       if (task.kind === 'youtube') c.youtube++
       else if (task.kind === 'podcast') c.podcast++
       else if (task.kind === 'torrent') c.torrents++
+      else if (task.kind === 'lms') c.lms++
       else if (task.kind === 'ftp') c.ftp++
       else c.direct++
       const cat = (task.category || 'other') as keyof typeof c
@@ -143,7 +146,12 @@ export function Sidebar(): React.JSX.Element {
 
   const inTools = view === 'github' || view === 'manga' || view === 'nyaa' || view === 'share' || view === 'os'
   const inSources =
-    view === 'youtube' || view === 'podcast' || view === 'torrents' || view === 'direct' || view === 'ftp'
+    view === 'youtube' ||
+    view === 'podcast' ||
+    view === 'torrents' ||
+    view === 'direct' ||
+    view === 'lms' ||
+    view === 'ftp'
   const inCategories =
     view === 'video' || view === 'audio' || view === 'image' || view === 'archive' || view === 'document' || view === 'app'
 
@@ -257,6 +265,7 @@ export function Sidebar(): React.JSX.Element {
           <Item icon={<Podcast size={15} />} label={t.nav.podcast} count={counts.podcast} active={view === 'podcast'} onClick={() => selectView('podcast')} />
           <Item icon={<Magnet size={15} />} label={t.nav.torrents} count={counts.torrents} active={view === 'torrents'} onClick={() => selectView('torrents')} />
           <Item icon={<Globe size={15} />} label={t.nav.direct} count={counts.direct} active={view === 'direct'} onClick={() => selectView('direct')} />
+          <Item icon={<GraduationCap size={15} />} label={t.nav.lms} count={counts.lms} active={view === 'lms'} onClick={() => selectView('lms')} />
           <Item icon={<Server size={15} />} label={t.nav.ftp} count={counts.ftp} active={view === 'ftp'} onClick={() => selectView('ftp')} />
         </CollapsibleSection>
 

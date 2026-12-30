@@ -1,4 +1,4 @@
-import { Notification, app, nativeTheme, shell, clipboard } from 'electron'
+import { Notification, app, nativeTheme, safeStorage, shell, clipboard } from 'electron'
 import { createHash, randomUUID } from 'node:crypto'
 import { spawn } from 'node:child_process'
 import { createReadStream, existsSync } from 'node:fs'
@@ -15,6 +15,11 @@ import type {
   FtpProbeResult,
   GlobalStats,
   Language,
+  LmsAccountInput,
+  LmsAccountSummary,
+  LmsAccountTestResult,
+  LmsAuthProfile,
+  LmsProbeResult,
   LocalDirEntry,
   LocalDirResult,
   MainEvent,
@@ -50,7 +55,23 @@ import { applyLaunchAtStartup } from './autostart'
 import { configureProxy, disposeProxy, proxiedFetch } from './proxy'
 import { compareVersions } from './updater'
 import { parseProxy } from '@shared/proxy'
-import { manifestKind } from '@shared/urls'
+import { isLmsPageUrl, lmsPageInfo, manifestKind } from '@shared/urls'
+import { LmsEngine } from './lms/engine'
+import { LmsAccountStore, type LmsCrypto } from './lms/accounts'
+import { lmsDeleteTargets } from './lms/engineHelpers'
+import { buildLmsFileName } from './lms/names'
+import {
+  classifyLmsError,
+  createLmsResolver,
+  lmsUsageHost,
+  validateLmsAddInput
+} from './lms/wiring'
+import {
+  findLmsProfile,
+  findLmsProfileForUrl,
+  lmsAuthProfiles,
+  lmsProfiles as allLmsProfiles
+} from './lms/registry'
 import { normalizeQueues, queueWindow, resolveQueueId } from '@shared/queues'
 import { getNyaaFeed } from './nyaa'
 import { getFeedEpisodes } from './podcasts'
@@ -76,6 +97,23 @@ interface ManagerDeps {
   store: Store
   usage: UsageStore
   emit: (event: MainEvent) => void
+}
+
+/**
+ * OS-backed encryption for saved course accounts. When the platform keychain
+ * is unavailable the store refuses to save instead of falling back to disk
+ * plaintext, so a missing implementation here only degrades to a clear error.
+ */
+const LMS_SAFE_STORAGE: LmsCrypto = {
+  isEncryptionAvailable: () => {
+    try {
+      return safeStorage.isEncryptionAvailable()
+    } catch {
+      return false
+    }
+  },
+  encryptString: (value: string) => safeStorage.encryptString(value),
+  decryptString: (value: Buffer) => safeStorage.decryptString(value)
 }
 
 const ACTIVE: TaskStatus[] = ['connecting', 'downloading', 'verifying']
@@ -178,6 +216,7 @@ function usageHostOf(task: DownloadTask): string {
   if (task.kind === 'torrent') return 'BitTorrent'
   if (task.kind === 'youtube') return 'YouTube'
   if (task.kind === 'ftp') return (task.ftp?.host || 'FTP').toLowerCase()
+  if (task.kind === 'lms') return lmsUsageHost(task)
   try {
     return new URL(task.url).hostname.replace(/^www\./i, '').toLowerCase() || 'unknown'
   } catch {
@@ -224,6 +263,8 @@ export class DownloadManager implements EngineHost {
   readonly youtube: YoutubeEngine
   readonly torrent: TorrentEngine
   readonly ftp: FtpEngine
+  readonly lmsEngine: LmsEngine
+  readonly lmsAccountStore: LmsAccountStore
   readonly throttle = new GlobalThrottle()
   private emit: (event: MainEvent) => void
   private tasks = new Map<string, DownloadTask>()
@@ -328,6 +369,32 @@ export class DownloadManager implements EngineHost {
     this.youtube = new YoutubeEngine(this)
     this.torrent = new TorrentEngine(this)
     this.ftp = new FtpEngine(this)
+    this.lmsAccountStore = new LmsAccountStore(
+      join(app.getPath('userData'), 'lms-accounts.json'),
+      LMS_SAFE_STORAGE,
+      allLmsProfiles()
+    )
+    this.lmsEngine = new LmsEngine(
+      this,
+      createLmsResolver({
+        findProfile: (profileId) => findLmsProfile(profileId),
+        getFields: (profileId, origin) => this.lmsAccountStore.getFields(profileId, origin),
+        fetch: proxiedFetch
+      }),
+      {
+        fetch: proxiedFetch,
+        resolveFfmpeg: () => this.resolveLmsFfmpeg()
+      }
+    )
+  }
+
+  /** Synchronous ffmpeg lookup for the LMS engine, reusing the tools scan. */
+  private resolveLmsFfmpeg(): string | null {
+    const status = this.toolStatus.ffmpeg
+    if (status.available && status.path && existsSync(status.path)) return status.path
+    const configured = (this.store.settings.ffmpegPath || '').trim()
+    if (configured && existsSync(configured)) return configured
+    return null
   }
 
   settings(): Settings {
@@ -737,6 +804,158 @@ export class DownloadManager implements EngineHost {
     return this.ftp.list(input)
   }
 
+  lmsProfiles(): LmsAuthProfile[] {
+    return lmsAuthProfiles()
+  }
+
+  async lmsAccounts(): Promise<LmsAccountSummary[]> {
+    return this.lmsAccountStore.list()
+  }
+
+  async lmsSaveAccount(input: LmsAccountInput): Promise<LmsAccountSummary> {
+    return this.lmsAccountStore.save(input)
+  }
+
+  async lmsRemoveAccount(profileId: string, origin: string): Promise<void> {
+    return this.lmsAccountStore.remove(profileId, origin)
+  }
+
+  /**
+   * Verifies saved or provided credentials without ever echoing secrets.
+   * A failed sign-in clears the in-memory token so the next attempt logs in
+   * again from scratch.
+   */
+  async lmsTestAccount(input: LmsAccountInput): Promise<LmsAccountTestResult> {
+    const profile = findLmsProfile(input.profileId)
+    if (!profile) return { ok: false, message: 'Unknown sign-in profile.' }
+    let origin = (input.origin || '').trim()
+    let fields: Record<string, string> | undefined = input.fields
+    const provided =
+      !!fields && Object.values(fields).some((value) => String(value || '').trim().length > 0)
+    if (!origin && profile.fixedOrigin && profile.origins.length) origin = profile.origins[0]
+    if (!provided) {
+      if (!origin) return { ok: false, message: 'Enter the account details first.' }
+      try {
+        fields = (await this.lmsAccountStore.getFields(profile.id, origin)) || undefined
+      } catch (err) {
+        return { ok: false, message: (err as Error).message || 'The saved account could not be read.' }
+      }
+      if (!fields) return { ok: false, message: 'No saved account was found for this site.' }
+    }
+    if (!origin) return { ok: false, message: 'Enter the account details first.' }
+    try {
+      const result = await profile.login({ origin, fields: fields || {}, fetch: proxiedFetch })
+      if (!result.ok) {
+        profile.invalidateToken(origin)
+        return { ok: false, message: result.message }
+      }
+      return { ok: true, message: `${profile.name} sign-in succeeded.` }
+    } catch (err) {
+      profile.invalidateToken(origin)
+      return { ok: false, message: (err as Error).message || 'Sign-in failed.' }
+    }
+  }
+
+  /**
+   * Checks a course video page: built-in profiles verify a saved account and
+   * report the session title and qualities; other recognized sites direct the
+   * user to the browser extension capture flow.
+   */
+  async probeLms(url: string): Promise<LmsProbeResult> {
+    const info = lmsPageInfo(url)
+    let host = 'unknown'
+    try {
+      host = new URL(url).hostname.toLowerCase()
+    } catch {
+      /* keep the fallback */
+    }
+    if (!info) {
+      return {
+        status: 'error',
+        host,
+        message: 'This is not a recognized course video page.'
+      }
+    }
+    host = info.host
+    const found = findLmsProfileForUrl(url)
+    if (!found || (info.profileHint && info.profileHint !== found.profile.id)) {
+      return {
+        status: 'capture-required',
+        host,
+        pageUrl: url,
+        message:
+          'No built-in sign-in profile matches this course site. Use the Pulse browser extension to capture the stream from the page.'
+      }
+    }
+    const { profile, match } = found
+    const base = { profileId: profile.id, profileName: profile.name, host }
+    let fields: Record<string, string> | null = null
+    try {
+      fields = await this.lmsAccountStore.getFields(profile.id, match.origin)
+    } catch (err) {
+      const classified = classifyLmsError(err)
+      if (classified) {
+        return { status: 'auth-required', ...base, reason: classified.reason, message: classified.message }
+      }
+      return {
+        status: 'error',
+        host,
+        message: (err as Error).message || 'The saved account could not be read.'
+      }
+    }
+    if (!fields) {
+      return {
+        status: 'auth-required',
+        ...base,
+        reason: 'missing-account',
+        message: `Sign in to ${profile.name} in Settings, Accounts to download this session.`
+      }
+    }
+    try {
+      const data = await profile.probe({
+        origin: match.origin,
+        resourceId: match.resourceId,
+        pageUrl: match.pageUrl,
+        fields,
+        fetch: proxiedFetch
+      })
+      if (!data.qualities.length) {
+        return {
+          status: 'capture-required',
+          profileId: profile.id,
+          host,
+          pageUrl: url,
+          message:
+            'No downloadable video qualities were reported for this session. Use the browser extension to capture the stream.'
+        }
+      }
+      const defaultQuality =
+        data.qualities.find((quality) => quality.id === '360')?.id || data.qualities[0].id
+      return {
+        status: 'ready',
+        profileId: profile.id,
+        profileName: profile.name,
+        host,
+        resourceId: match.resourceId,
+        title: data.title || buildLmsFileName(null, defaultQuality, { prefix: profile.id }),
+        pageUrl: match.pageUrl,
+        qualities: data.qualities,
+        defaultQuality,
+        usedSavedAccount: true
+      }
+    } catch (err) {
+      const classified = classifyLmsError(err)
+      if (classified) {
+        return { status: 'auth-required', ...base, reason: classified.reason, message: classified.message }
+      }
+      return {
+        status: 'error',
+        host,
+        message: (err as Error).message || 'The course session could not be checked.'
+      }
+    }
+  }
+
   async addDownload(input: AddDownloadInput): Promise<DownloadTask> {
     const rawUrl = (input.url || '').trim()
     if (!rawUrl) throw new Error('URL is empty')
@@ -772,6 +991,12 @@ export class DownloadManager implements EngineHost {
     const checksum = input.checksum?.trim().toLowerCase() || undefined
     if (checksum && !/^(sha512|sha256|sha1|md5):[a-f0-9]+$/.test(checksum)) {
       throw new Error('Checksum must look like sha256:<hex>.')
+    }
+
+    // Course video pages and captured LMS streams never enter the HTTP or
+    // yt-dlp engines; they need validated LMS metadata instead.
+    if (input.kind === 'lms' || input.lms || isLmsPageUrl(url)) {
+      return this.addLmsTask(url, input)
     }
 
     const manifest = manifestKind(url)
@@ -855,6 +1080,55 @@ export class DownloadManager implements EngineHost {
         manifest: (manifest || input.youtube?.manifest) as 'hls' | 'dash' | undefined
       }
     }
+    this.tasks.set(task.id, task)
+    this.lastDownloaded.set(task.id, 0)
+    this.lastUploaded.set(task.id, 0)
+    this.noteNewDownload()
+    this.emit({ type: 'task:add', task })
+    this.emitStats(true)
+    this.persistSoon()
+    this.enforceQueueSchedules()
+    if (input.start !== false) this.schedule()
+    return task
+  }
+
+  /** Creates a course video (LMS) task from validated metadata. */
+  private async addLmsTask(url: string, input: AddDownloadInput): Promise<DownloadTask> {
+    const validated = validateLmsAddInput(url, input)
+    if (!validated.ok) throw new Error(validated.message)
+    const dir = input.dir?.trim() || this.store.settings.downloadDir
+    await ensureDir(dir)
+    const fileName = `${sanitizeFileName(validated.fileName)}.mp4`
+    const task: DownloadTask = {
+      id: randomUUID(),
+      kind: 'lms',
+      url: validated.meta.pageUrl,
+      name: validated.title,
+      fileName,
+      dir,
+      status:
+        input.scheduledAt && input.scheduledAt > Date.now()
+          ? 'scheduled'
+          : input.start === false
+            ? 'paused'
+            : 'queued',
+      size: 0,
+      downloaded: 0,
+      speed: 0,
+      eta: 0,
+      connections: 0,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      // Only captured tasks keep request headers; profile tasks resolve fresh
+      // auth headers on every start and never persist them.
+      headers: validated.meta.captured ? input.headers : undefined,
+      lms: validated.meta,
+      category: categoryFor(fileName),
+      order: this.nextOrder(),
+      priority: 0,
+      queueId: resolveQueueId(this.queues(), input.queueId || this.store.settings.defaultQueueId)
+    }
+    if (task.status === 'scheduled') task.scheduledAt = input.scheduledAt
     this.tasks.set(task.id, task)
     this.lastDownloaded.set(task.id, 0)
     this.lastUploaded.set(task.id, 0)
@@ -1210,6 +1484,9 @@ export class DownloadManager implements EngineHost {
         })
       } else if (task.kind === 'ftp') {
         await this.ftp.start(handle)
+      } else if (task.kind === 'lms') {
+        const resume = wantsResume || task.downloaded > 0
+        await this.lmsEngine.start(handle, resume)
       } else {
         const payload = this.torrentPayloads.get(task.id)
         this.torrentPayloads.delete(task.id)
@@ -1823,6 +2100,11 @@ export class DownloadManager implements EngineHost {
         if (!file?.path) continue
         targets.add(join(base, file.path))
       }
+    }
+    if (task.kind === 'lms') {
+      // Course videos can leave partial MP4, HLS state, and temp TS files
+      // behind; lmsDeleteTargets covers every sidecar the engine may own.
+      for (const target of lmsDeleteTargets(task)) targets.add(target)
     }
     for (const target of targets) {
       if (!this.safeInside(task.dir, target)) continue

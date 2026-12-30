@@ -20,7 +20,16 @@ try {
       '--test',
       join(outDir, 'tests/pulse-sync.test.js'),
       join(outDir, 'tests/net-guard.test.js'),
-      join(outDir, 'tests/share-security.test.js')
+      join(outDir, 'tests/share-security.test.js'),
+      join(outDir, 'tests/lms-urls.test.js'),
+      join(outDir, 'tests/lms-names.test.js'),
+      join(outDir, 'tests/lms-hls.test.js'),
+      join(outDir, 'tests/lms-classino.test.js'),
+      join(outDir, 'tests/lms-accounts.test.js'),
+      join(outDir, 'tests/lms-export.test.js'),
+      join(outDir, 'tests/lms-engine.test.js'),
+      join(outDir, 'tests/lms-manager.test.js'),
+      join(outDir, 'tests/lms-capture.test.js')
     ])
   }
 } finally {
