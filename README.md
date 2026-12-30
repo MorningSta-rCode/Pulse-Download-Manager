@@ -38,6 +38,8 @@
   <a href="#browser-extension">Browser extension</a> |
   <a href="#multi-network-downloads">Multi-network</a> |
   <a href="#hls-and-dash-streams">HLS/DASH</a> |
+  <a href="#protected-course-videos">Course videos</a> |
+  <a href="#mcp">MCP</a> |
   <a href="#proxy-support">Proxy</a> |
   <a href="#shutdown-after-download">Shutdown</a> |
   <a href="#support-the-project">Support</a> |
@@ -88,6 +90,8 @@ Donations are optional. Starring the repository, reporting bugs and sharing Puls
 | Multi-network | Optional round-robin distribution of direct HTTP connections across selected Wi-Fi, Ethernet and other adapters |
 | Video and audio | yt-dlp integration, 1000+ supported sites, automatic update checks, quality selection, audio extraction, subtitles, thumbnails, playlists |
 | HLS and DASH | Manifest detection, stream analysis, quality selection, Referer and cookie forwarding, browser-captured streams |
+| Protected course videos | Encrypted local course accounts, lesson link checks with quality selection, browser capture for HLS/MP4 course streams, native course download engine without DRM bypass |
+| Local MCP access | Optional local MCP server on `127.0.0.1` with bearer token authentication and 14 tools for AI assistants and MCP clients to inspect, add and control downloads; off by default |
 | BitTorrent | Magnet links and `.torrent` files, file selection, secure resume, peer and seeder stats, upload ratio |
 | FTP and FTPS | Two-pane local and remote file browser, folder navigation, download and upload, explicit TLS, resume for downloads |
 | Browser integration | Chrome, Edge and Firefox extension, download takeover, history-safe startup, context menus, multi-link selection, stream capture, popup, `Alt+Shift+P` |
@@ -245,6 +249,7 @@ The Windows installer lets you choose the install directory, creates desktop and
    - **Direct link:** choose **New download** or press `Ctrl+N`, paste the URL, then start.
    - **Video or audio:** paste a YouTube or supported site URL, then choose the quality or audio-only mode.
    - **HLS or DASH:** open the **HLS/DASH** tab and paste a `.m3u8` playlist or `.mpd` manifest.
+   - **Protected course video:** paste a supported lesson page link in **Direct link**, or play the lesson with the browser extension enabled and send the captured stream.
    - **BitTorrent:** open a magnet link or a `.torrent` file.
    - **Nyaa:** open **Nyaa RSS** in the sidebar to browse or search the official Nyaa feed, then add a result to the built-in BitTorrent client.
    - **Manhwa:** open **Manhwa**, search Asura Scans, choose a title and add individual or selected chapters.
@@ -388,6 +393,70 @@ Pulse can download HTTP Live Streaming (HLS) and MPEG-DASH video directly from a
 
 HLS/DASH downloads require `yt-dlp` and `ffmpeg`. Pulse can install yt-dlp from **Settings → Tools** and detects ffmpeg from system paths or user data.
 
+<a id="protected-course-videos"></a>
+## Protected course videos
+
+Pulse can download protected course videos from supported learning sites when you already have access to the lesson. Only save lessons you are allowed to download.
+
+- **Course accounts:** open **Settings → Accounts** to add a sign-in for a supported site (Classino is currently built in), then choose **Save account** and **Test sign-in**. Credentials are encrypted with system secure storage in `lms-accounts.json`, never shown again after saving, and excluded from settings export and import, task state, diagnostics and Pulse Sync. If secure storage is unavailable, Pulse refuses to save the account instead of writing plain text.
+- **Lesson link:** paste a supported lesson page URL in **New download → Direct link**. Pulse checks the page and shows available qualities such as `360p (MD)`, `720p (HD)` and `1080p (FHD)` plus an editable file name. If the page needs a sign-in, Pulse points you to **Settings → Accounts**; if no built-in profile matches, it asks for browser capture.
+- **Browser capture:** with the Pulse extension enabled, play the lesson in your browser and send the captured HLS or MP4 stream from the extension popup. Capture works without a saved account and adds the download to your list automatically.
+- **Native engine:** course downloads use Pulse's built-in engine instead of yt-dlp. It supports clear HLS and MP4, Range resume for MP4, up to 4 retries for failed HLS segments with waits of 3, 6, 9 and 12 seconds, reusable segment state, and optional ffmpeg remuxing of HLS output to MP4. Default file names use the lesson title and quality, such as `Lesson title_720p`.
+- **Limits:** DASH, AES-128, SAMPLE-AES, DRM-protected streams and other encrypted formats are rejected. Pulse does not bypass DRM or access controls. Captured links expire; if the task asks for a fresh capture, play the lesson again and recapture it.
+
+<a id="mcp"></a>
+## Local MCP access
+
+Pulse can run an optional Model Context Protocol (MCP) server on `127.0.0.1` so AI assistants and other local MCP clients can inspect and manage downloads. The server is off by default, requires a bearer token and never listens on external interfaces.
+
+1. Open **Settings → MCP** and turn on **Enable local MCP server**.
+2. Keep the default port `47831` or choose a port from `1024` to `65535`, then save.
+3. Confirm **Server status** shows **Running**. The endpoint is `http://127.0.0.1:<port>/mcp`.
+4. Use **Copy HTTP config** or **Copy stdio config** to copy a ready JSON snippet. The copied JSON contains the access token, so keep it private. Use **Rotate token** to replace the token and update your client.
+
+HTTP client configuration:
+
+```json
+{
+  "mcpServers": {
+    "pulse": {
+      "type": "http",
+      "url": "http://127.0.0.1:<port>/mcp",
+      "headers": {
+        "Authorization": "Bearer <token>"
+      }
+    }
+  }
+}
+```
+
+stdio bridge configuration:
+
+```json
+{
+  "mcpServers": {
+    "pulse": {
+      "command": "<path to Pulse executable>",
+      "args": ["<path to pulse-mcp.cjs>"],
+      "env": {
+        "ELECTRON_RUN_AS_NODE": "1",
+        "PULSE_MCP_URL": "http://127.0.0.1:<port>/mcp",
+        "PULSE_MCP_TOKEN": "<token>"
+      }
+    }
+  }
+}
+```
+
+The packaged app bundles the stdio bridge at `resources/mcp/pulse-mcp.cjs`; in a source checkout it is `resources/mcp/pulse-mcp.cjs` at the repository root.
+
+The server exposes 14 tools: `pulse_get_status`, `pulse_list_downloads`, `pulse_get_download`, `pulse_list_queues`, `pulse_get_usage`, `pulse_probe_url`, `pulse_add_download`, `pulse_pause_download`, `pulse_resume_download`, `pulse_cancel_download`, `pulse_retry_download`, `pulse_remove_download`, `pulse_set_download_queue` and `pulse_set_download_priority`. List and usage tools support pagination from 1 to 100 items (20 by default), and every tool returns `markdown` or `json`.
+
+- **Add downloads:** `pulse_add_download` accepts magnets, direct links, single video pages, manifests and ready course pages. Playlists, FTP/FTPS links and URLs with embedded credentials are rejected; use `formatId` to pick a format and `queueId` to pick a queue.
+- **Task controls:** pause works for queued or active tasks, resume works for paused, failed, canceled or scheduled tasks, retry works for failed or canceled tasks, and priority ranges from `-2` to `2`. A Pulse Sync task that needs a fresh link cannot be resumed or retried over MCP.
+- **File deletion:** off by default. Removing a download record does not delete the file unless **Allow MCP tools to delete files** is enabled in **Settings → MCP**.
+- **Security:** every request needs the bearer token; the server checks the local `Host` and `Origin` headers, accepts only `POST`, `GET` and `DELETE`, limits request bodies to 1 MiB and strips credentials, headers and signed URL query strings from tool output. Keep the token private and do not expose the port through a proxy or tunnel.
+
 ## Startup and bulk actions
 
 - **Start minimized to tray:** enable **Settings → General → Start minimized to the tray at login** to keep Pulse out of the way when Windows or Linux starts it automatically. The tray icon still opens the main window.
@@ -395,7 +464,7 @@ HLS/DASH downloads require `yt-dlp` and `ffmpeg`. Pulse can install yt-dlp from 
 - **Select multiple:** choose **Select** above the download list, tick any downloads, then pause, resume, move them to another queue or delete them together.
 - **Download queues:** open **Manage queues** in the sidebar to add named queues, set daily time windows with overnight support, limit each queue's simultaneous downloads, and choose the queue used for new downloads. Quick presets cover nightly, work hours and weekend schedules, while each queue shows its local clock state, next transition and a live countdown. Boundaries are applied at the exact minute, with a one second fallback after sleep or clock changes.
 - **Scheduled downloads:** pick a future local time in **New download** or in a download's details panel. Pulse keeps the transfer paused until that moment, then releases it automatically. Use **Clear schedule** to cancel the timer.
-- **Backup and restore:** **Settings → Tools → Export settings** saves a JSON copy of preferences, rules, feeds, watches and subscriptions. **Import settings** restores that file. Cookies, passwords and GitHub tokens are intentionally excluded.
+- **Backup and restore:** **Settings → Tools → Export settings** saves a JSON copy of preferences, rules, feeds, watches and subscriptions. **Import settings** restores that file. Cookies, passwords, GitHub tokens, the MCP access token and course accounts are intentionally excluded; proxy credentials are stripped as well. Importing never enables MCP or file deletion.
 
 ## Automatic retry and folder organization
 

@@ -77,6 +77,8 @@
         <a href="#downloads">Direct downloads, queues and schedules</a>
         <a href="#video">Video and audio (yt-dlp)</a>
         <a href="#streams">HLS and DASH streams</a>
+        <a href="#lms">Protected course videos</a>
+        <a href="#mcp">Local MCP access</a>
         <a href="#torrents">Torrents and watch rules</a>
         <a href="#ftp">FTP and FTPS browser</a>
         <a href="#extension">Browser extension</a>
@@ -343,6 +345,143 @@ open /Applications/Pulse.app</code></pre>
 <li><strong>Highest rendition is not automatically best.</strong> A 4K rendition can be all network and no benefit on a 1080p screen, and it is the first thing to stall on a weak connection. Match the rendition to the device that will play it.</li>
 <li><strong>Headers belong to one task.</strong> Cookies from your browser session expire and differ per site. Paste them per download when a site demands it instead of assuming one global login covers every host.</li>
 <li><strong>Manifest URL versus page URL.</strong> Pasting the watch page into the HLS/DASH tab usually fails analysis. Either use the video section for normal watch pages, or capture the real manifest with the extension.</li>
+</ul>
+    </section>
+
+    <section class="doc-section reveal" id="lms"><h2>Protected course videos</h2>
+<p>Pulse can prepare and download protected course videos when you already have access to the lesson on a supported learning site. Only download content you are allowed to save, and respect each site's terms of use.</p>
+<h3>What is supported</h3>
+<ul>
+<li><strong>Built-in learning site profile:</strong> Classino is currently the only built-in provider. It matches lesson pages such as <code>https://panel.classino.com/my-courses/sessions/&lt;id&gt;/video</code>.</li>
+<li><strong>Stream types:</strong> clear HLS and MP4 streams. DASH, AES-128, SAMPLE-AES, DRM-protected streams and other encrypted formats are rejected.</li>
+<li><strong>Browser capture fallback:</strong> sites without a built-in profile can still work through the Pulse browser extension. Play the lesson in your browser and let the extension capture the HLS or MP4 stream.</li>
+</ul>
+<div class="doc-note">Pulse does not bypass DRM, paywalls or site access controls. If the lesson uses DRM, or your account cannot play it, Pulse cannot download it.</div>
+<h3>Save a course account</h3>
+<ol>
+<li>Open <strong>Settings → Accounts</strong> and find <strong>Course accounts</strong>.</li>
+<li>Enter the learning site's sign-in details. For Classino, enter the mobile number and password.</li>
+<li>Choose <strong>Save account</strong>, then <strong>Test sign-in</strong> to verify the login.</li>
+</ol>
+<p>Accounts are encrypted with the operating system's secure storage (Electron <code>safeStorage</code>) and written to <code>lms-accounts.json</code> in Electron's <code>userData</code> folder. Pulse never falls back to plain text: if secure storage is unavailable on the system, saving an account is refused with a clear message. Saved passwords are never shown again. To change an account, re-enter its password, then save. Removing the account deletes it from the local file.</p>
+<p>Course accounts stay on this device. They are excluded from settings export and import, task state, diagnostics and Pulse Sync. The browser extension capture flow works without a saved account.</p>
+<h3>Download a lesson from its page link</h3>
+<ol>
+<li>Copy the lesson page link, not a signed stream URL, and paste it into the <strong>Direct link</strong> field in <strong>New download</strong>.</li>
+<li>Pulse checks the page. When the status is ready, it shows the available qualities, for example <code>360p (MD)</code>, <code>720p (HD)</code> or <code>1080p (FHD)</code>, and an editable file name.</li>
+<li>Choose a quality and start the download. The default file name uses the lesson title and quality, such as <code>Lesson title_720p</code>; if no title is available, Pulse falls back to a short <code>classino-xxxxxxxx</code> name.</li>
+</ol>
+<p>If the link needs attention, Pulse explains what to do next:</p>
+<table class="doc-table">
+<tr><th>Status</th><th>What it means</th><th>Next step</th></tr>
+<tr><td><strong>Sign in required</strong></td><td>The page has no saved account, the credentials were rejected or the account cannot be used.</td><td>Add or update the account in <strong>Settings → Accounts</strong>, then check the link again.</td></tr>
+<tr><td><strong>Browser capture required</strong></td><td>No built-in profile matches the site, or the stream is not exposed as a direct manifest.</td><td>Install the browser extension, play the lesson and capture the stream.</td></tr>
+<tr><td><strong>Error</strong></td><td>The site could not be reached or the link is not a recognized course page.</td><td>Check the connection and paste the lesson page link again.</td></tr>
+</table>
+<p>You cannot submit a course download before the link check is ready. Check the link again after adding an account or finishing a capture to refresh the quality list.</p>
+<h3>Capture a protected lesson with the browser extension</h3>
+<ol>
+<li>Install the browser extension and enable browser integration in Pulse. See the <a href="#extension">Browser extension</a> section.</li>
+<li>Open the lesson in your browser and play the video for a few seconds. The extension watches for HLS and MP4 streams on recognized course pages.</li>
+<li>Send the captured stream from the extension popup. Pulse adds it as a course video task with the page URL and stream metadata attached. On a course page, the capture becomes a native course download instead of a yt-dlp task; DASH and non-course pages keep the normal capture behavior.</li>
+</ol>
+<h3>How the course download engine works</h3>
+<ul>
+<li><strong>Native engine:</strong> course tasks run in Pulse's built-in engine instead of yt-dlp.</li>
+<li><strong>MP4 downloads:</strong> Pulse fetches the file with HTTP Range requests and resumes when the server supports it.</li>
+<li><strong>HLS downloads:</strong> Pulse downloads each segment, retries failed segments up to 4 times with waits of 3, 6, 9 and 12 seconds, and reuses saved segment state after a pause or restart.</li>
+<li><strong>Remuxing:</strong> when ffmpeg is available, Pulse remuxes completed HLS output to MP4 without re-encoding. If ffmpeg is missing, Pulse keeps the readable HLS output.</li>
+<li><strong>Expired captures:</strong> captured stream links expire. If a download asks for a fresh capture, play the lesson again and recapture it from the extension.</li>
+</ul>
+<h3>Tips and common mistakes</h3>
+<ul>
+<li><strong>Use the lesson page link, not the stream URL:</strong> paste the course page address for account-based downloads. Signed stream URLs expire quickly and are not a stable input.</li>
+<li><strong>Play before capturing:</strong> the extension can only capture a stream the page has actually requested. Start playback, wait a few seconds and then send it.</li>
+<li><strong>Classino direct links:</strong> the built-in profile resolves the lesson with your saved account. If the page only offers DASH or an encrypted stream, the download is rejected rather than bypassed.</li>
+<li><strong>Keep accounts private:</strong> settings exports do not include course accounts or passwords, and secure storage must be available on the machine.</li>
+</ul>
+    </section>
+
+    <section class="doc-section reveal" id="mcp"><h2>Local MCP access</h2>
+<p>Pulse includes an optional Model Context Protocol (MCP) server so AI assistants and other local MCP clients can inspect and manage downloads. The server is disabled by default, listens only on <code>127.0.0.1</code> and requires a bearer token.</p>
+<h3>Enable the local server</h3>
+<ol>
+<li>Open <strong>Settings → MCP</strong> and turn on <strong>Enable local MCP server</strong>.</li>
+<li>Choose a port from <code>1024</code> to <code>65535</code>. The default is <code>47831</code>. Save applies the changes.</li>
+<li>Confirm that <strong>Server status</strong> shows <strong>Running</strong> and note the endpoint, <code>http://127.0.0.1:&lt;port&gt;/mcp</code>.</li>
+<li>Use <strong>Copy token</strong> to copy the access token, or <strong>Rotate token</strong> to generate a new one. Rotating the token immediately invalidates existing client configurations.</li>
+</ol>
+<p>Leave <strong>Allow MCP tools to delete files</strong> off unless you want MCP clients to remove downloaded files from disk. When it is off, MCP can still remove a download record without deleting the file.</p>
+<h3>Client configuration</h3>
+<p>The same page provides two JSON snippets that you can copy into an MCP client. Replace the placeholders with your port and token; the copied JSON contains the real token, so keep it private.</p>
+<p><strong>HTTP transport:</strong></p>
+<pre><code>{
+  "mcpServers": {
+    "pulse": {
+      "type": "http",
+      "url": "http://127.0.0.1:&lt;port&gt;/mcp",
+      "headers": {
+        "Authorization": "Bearer &lt;token&gt;"
+      }
+    }
+  }
+}</code></pre>
+<p><strong>stdio bridge:</strong></p>
+<pre><code>{
+  "mcpServers": {
+    "pulse": {
+      "command": "&lt;path to Pulse executable&gt;",
+      "args": ["&lt;path to pulse-mcp.cjs&gt;"],
+      "env": {
+        "ELECTRON_RUN_AS_NODE": "1",
+        "PULSE_MCP_URL": "http://127.0.0.1:&lt;port&gt;/mcp",
+        "PULSE_MCP_TOKEN": "&lt;token&gt;"
+      }
+    }
+  }
+}</code></pre>
+<p>The stdio bridge forwards MCP messages to the local HTTP endpoint. The packaged app bundles it under <code>resources/mcp/pulse-mcp.cjs</code>; in a source checkout the same path exists at the repository root.</p>
+<h3>Available tools</h3>
+<p>Pulse exposes 14 tools. List, queue and usage tools support pagination with <code>limit</code> from 1 to 100 (default 20) and <code>offset</code>. Every tool accepts <code>format</code> as <code>markdown</code> (default) or <code>json</code>.</p>
+<table class="doc-table">
+<tr><th>Tool</th><th>What it does</th></tr>
+<tr><td><code>pulse_get_status</code></td><td>Returns app version, download counts, speeds, tool availability, browser bridge state and MCP state.</td></tr>
+<tr><td><code>pulse_list_downloads</code></td><td>Lists and filters downloads by status, kind, queue or search text.</td></tr>
+<tr><td><code>pulse_get_download</code></td><td>Returns safe details for one download by ID.</td></tr>
+<tr><td><code>pulse_list_queues</code></td><td>Lists queues with schedules, limits and task counts.</td></tr>
+<tr><td><code>pulse_get_usage</code></td><td>Returns aggregated usage by kind, category, host and task, with an optional time range.</td></tr>
+<tr><td><code>pulse_probe_url</code></td><td>Inspects a direct link, video page, manifest, magnet or recognized course page without adding it.</td></tr>
+<tr><td><code>pulse_add_download</code></td><td>Adds a magnet, direct link, single video page, manifest or ready course page. Supports queue, file name, format selection and start flag.</td></tr>
+<tr><td><code>pulse_pause_download</code></td><td>Pauses a queued, connecting, downloading or verifying task.</td></tr>
+<tr><td><code>pulse_resume_download</code></td><td>Resumes a paused, failed, canceled or scheduled task.</td></tr>
+<tr><td><code>pulse_cancel_download</code></td><td>Cancels a queued, scheduled or active task and parks it as paused.</td></tr>
+<tr><td><code>pulse_retry_download</code></td><td>Retries a failed or canceled task.</td></tr>
+<tr><td><code>pulse_remove_download</code></td><td>Removes a download record. File deletion requires the explicit MCP file deletion setting.</td></tr>
+<tr><td><code>pulse_set_download_queue</code></td><td>Moves a download to another queue.</td></tr>
+<tr><td><code>pulse_set_download_priority</code></td><td>Sets priority from <code>-2</code> to <code>2</code>.</td></tr>
+</table>
+<h3>Limits and behavior</h3>
+<ul>
+<li><strong>No playlists:</strong> YouTube and supported-site playlists are rejected over MCP. Add a single video link instead.</li>
+<li><strong>No FTP or FTPS over MCP:</strong> add FTP and FTPS transfers in the desktop interface.</li>
+<li><strong>No credentials in tool arguments:</strong> MCP tools do not accept URLs with embedded credentials. LMS sign-in belongs in <strong>Settings → Accounts</strong>.</li>
+<li><strong>Course pages must be ready:</strong> adding a course page over MCP runs the same check as the desktop app and only succeeds when the status is ready with a selected quality.</li>
+<li><strong>Sync links:</strong> a Pulse Sync download that needs a fresh link cannot be resumed or retried over MCP.</li>
+</ul>
+<h3>Security and privacy</h3>
+<ul>
+<li>The server is off by default and binds to <code>127.0.0.1</code> only. It accepts requests only when the Host header matches the local endpoint and rejects cross-origin browser requests. It has no CORS access.</li>
+<li>Every request needs <code>Authorization: Bearer &lt;token&gt;</code>. Pulse generates a 256-bit random token encoded as base64url; the HTTP server accepts 32 to 128 URL-safe characters. The token is stored in <code>pulse-state.json</code> and is excluded from settings exports.</li>
+<li>Requests are limited to <code>POST</code>, <code>GET</code> and <code>DELETE</code>, with a 1 MiB request body limit.</li>
+<li>Tool output redacts headers, bearer tokens, credential pairs, magnet links and signed URL query strings. Sensitive fields such as cookies, passwords and headers are not returned.</li>
+<li>File deletion is off by default. Turning it on lets any connected MCP client with the token delete downloaded files, so enable it only for trusted clients.</li>
+</ul>
+<h3>Tips and common mistakes</h3>
+<ul>
+<li><strong>Copy a fresh config after changing the port or token:</strong> existing clients keep the old endpoint or token and receive an error until updated.</li>
+<li><strong>Keep the token secret:</strong> the HTTP and stdio snippets contain the access token. Do not paste them into issue reports or shared files.</li>
+<li><strong>Use the stdio bridge when a client cannot reach HTTP servers:</strong> the HTTP endpoint is still required; the bridge only translates stdio MCP messages to it.</li>
+<li><strong>MCP is local only:</strong> do not expose the port through a proxy, port forward or reverse tunnel.</li>
 </ul>
     </section>
 
@@ -708,7 +847,7 @@ open /Applications/Pulse.app</code></pre>
 
     <section class="doc-section reveal" id="settings"><h2>Settings, backup and local data</h2>
 <h3>Backup and restore</h3>
-<p><strong>Settings → Tools → Export settings</strong> saves a JSON copy of your preferences, rules, feeds, watches and subscriptions. <strong>Import settings</strong> restores that file on this or another machine. Cookies, passwords and GitHub tokens are intentionally excluded: add them again after importing.</p>
+<p><strong>Settings → Tools → Export settings</strong> saves a JSON copy of your preferences, rules, feeds, watches and subscriptions. <strong>Import settings</strong> restores that file on this or another machine. Cookies, passwords, GitHub tokens, course accounts and the MCP access token are intentionally excluded, and proxy credentials are stripped. Add secrets again after importing; an import never enables the MCP server or MCP file deletion.</p>
 <h3>Notifications and startup</h3>
 <ul>
 <li><strong>Settings → General → Show a notification when a download finishes or fails</strong> shows a system notification with the task name and, for failures, the error detail. Notifications are best effort and depend on operating system support. When <strong>Retry failed downloads automatically</strong> is on, failure notifications are held while a retry is pending.</li>
@@ -722,19 +861,21 @@ open /Applications/Pulse.app</code></pre>
 <h3>Where Pulse keeps your data</h3>
 <ul>
 <li>Settings and task state are stored in Electron's <code>userData</code> directory as <code>pulse-state.json</code>. Everything stays on your device; no account is required.</li>
+<li>Saved course accounts live in <code>lms-accounts.json</code> in the same <code>userData</code> folder. Credentials are encrypted with operating system secure storage, and no plain-text fallback is used.</li>
+<li>The MCP access token and MCP settings live in <code>pulse-state.json</code>. Treat that file as sensitive, and note that the token is excluded from settings exports.</li>
 <li>Unfinished HTTP downloads use <code>.pulse-part</code> and <code>.pulse-meta</code> sidecar files next to the target file.</li>
 <li>Proxy settings live in the same state file. Embedded proxy credentials are saved as plain text, so treat backups of that file accordingly.</li>
 <li>Optional <code>yt-dlp</code> and <code>ffmpeg</code> binaries can be placed in <code>resources/bin/</code> to bundle them with the app. Otherwise Pulse discovers them from system paths or your user data folder, and can install yt-dlp from <strong>Settings → Tools</strong>.</li>
 </ul>
 <h3>What an export actually contains</h3>
-<p><strong>Export settings</strong> writes a single JSON file to a location you choose. It captures preferences (folders, language, theme, limits), queue definitions, RSS feeds, watch rules, subscriptions and similar bookkeeping: everything needed to recreate your working setup on a new machine. It deliberately leaves out secrets: cookies, passwords and GitHub tokens never enter the file, by design, so an exported backup is safe to move around in the ways backups usually move (cloud drives, external drives, email to yourself).</p>
-<p>The corollary matters on a fresh install: after importing, re-add the GitHub token and re-provide any cookies your workflows depend on. Import itself is a merge-minded restore of the exported state, not an installer; your downloaded files are untouched either way, because files live in your download folders, not inside the settings file.</p>
+<p><strong>Export settings</strong> writes a single JSON file to a location you choose. It captures preferences (folders, language, theme, limits), queue definitions, RSS feeds, watch rules, subscriptions and similar bookkeeping: everything needed to recreate your working setup on a new machine. It deliberately leaves out secrets and account material: cookies, passwords, GitHub tokens, course accounts and the MCP access token never enter the file, and proxy credentials are stripped, so an exported backup is safe to move around in the ways backups usually move (cloud drives, external drives, email to yourself).</p>
+<p>The corollary matters on a fresh install: after importing, re-add the GitHub token and re-provide any cookies your workflows depend on. MCP stays off after an import, and saved course accounts and the MCP token must be recreated on the new machine. Import itself is a merge-minded restore of the exported state, not an installer; your downloaded files are untouched either way, because files live in your download folders, not inside the settings file.</p>
 <h3>Walkthrough: move to a new machine without losing your setup</h3>
 <ol>
 <li>On the old machine, open <strong>Settings → Tools → Export settings</strong> and save the JSON somewhere portable.</li>
 <li>Install Pulse on the new machine, open the same page, and choose <strong>Import settings</strong> with that file.</li>
 <li>Recheck machine-specific values: download folder path, network adapters for multi-network mode, and any proxy address that was local to the old network.</li>
-<li>Re-add your GitHub token and any browser-cookie workflows. Then queue one small download as a smoke test before migrating anything large.</li>
+<li>Re-add your GitHub token, course accounts and any browser-cookie workflows. If you use MCP, enable the server on the new machine, copy a fresh client config and update your client. Then queue one small download as a smoke test before migrating anything large.</li>
 </ol>
 <h3>How notifications and startup really behave</h3>
 <p>Completion notifications are best-effort system notifications: success shows the task name, failure shows the name plus the error detail, which is the difference between "something finished" and actionable information. They depend on operating system support and on the notification permission your OS grants, so a silent machine usually means permission or focus-mode settings, not a Pulse bug.</p>
@@ -743,6 +884,8 @@ open /Applications/Pulse.app</code></pre>
 <table class="doc-table">
 <tr><th>Thing</th><th>Location</th></tr>
 <tr><td>Settings and task state</td><td><code>pulse-state.json</code> inside Electron's <code>userData</code> folder for the app (on macOS: <code>~/Library/Application Support/pulse-download-manager</code>)</td></tr>
+<tr><td>Course accounts</td><td><code>lms-accounts.json</code> inside Electron's <code>userData</code> folder, encrypted with operating system secure storage</td></tr>
+<tr><td>MCP settings and access token</td><td><code>pulse-state.json</code> inside Electron's <code>userData</code> folder; the token is excluded from settings exports</td></tr>
 <tr><td>Usage history</td><td><code>pulse-usage.json</code> inside Electron's <code>userData</code> folder, kept for 12 months</td></tr>
 <tr><td>Unfinished HTTP downloads</td><td><code>.pulse-part</code> and <code>.pulse-meta</code> sidecars next to the target file</td></tr>
 <tr><td>Shared files received</td><td><code>PulseShared</code> folder inside your download folder</td></tr>

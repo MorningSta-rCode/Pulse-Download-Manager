@@ -38,6 +38,8 @@
   <a href="#browser-extension">ブラウザ拡張機能</a> |
   <a href="#multi-network-downloads">マルチネットワーク</a> |
   <a href="#hls-and-dash-streams">HLS/DASH</a> |
+  <a href="#protected-course-videos">コース動画</a> |
+  <a href="#mcp">MCP</a> |
   <a href="#proxy-support">プロキシ</a> |
   <a href="#shutdown-after-download">シャットダウン</a> |
   <a href="#support-the-project">サポート</a> |
@@ -90,6 +92,8 @@ Pulse は無料のオープンソースソフトウェアで、開発はメン�
 | マルチネットワーク | 選択した Wi-Fi、Ethernet などのアダプターに直接 HTTP 接続をラウンドロビンで分散（オプション） |
 | 動画と音声 | yt-dlp 統合、1000 以上の対応サイト、自動アップデート確認、品質選択、音声抽出、字幕、サムネイル、プレイリスト |
 | HLS と DASH | マニフェスト検出、ストリーム解析、品質選択、Referer と Cookie の転送、ブラウザでキャプチャしたストリーム |
+| 保護されたコース動画 | ローカルに暗号化されたコースアカウント、レッスンリンクの確認と品質選択、ブラウザによる HLS/MP4 キャプチャ、DRM を回避しないネイティブのコースダウンロードエンジン |
+| ローカル MCP アクセス | `127.0.0.1` 上の任意のローカル MCP サーバー。Bearer トークン認証と 14 個のツールで、AI アシスタントや MCP クライアントがダウンロードを確認、追加、制御できます。既定では無効 |
 | BitTorrent | マグネットリンクと `.torrent` ファイル、ファイル選択、安全なレジューム、ピアとシーダーの統計、アップロード比率 |
 | FTP と FTPS | ローカルとリモートの 2 ペインファイルブラウザ、フォルダーナビゲーション、ダウンロードとアップロード、明示的 TLS、ダウンロードのレジューム |
 | ブラウザ統合 | Chrome、Edge、Firefox 拡張機能、ダウンロードの引き継ぎ、履歴に配慮した起動、コンテキストメニュー、複数リンクの選択、ストリームキャプチャ、ポップアップ、`Alt+Shift+P` |
@@ -248,6 +252,7 @@ Windows インストーラーではインストール先ディレクトリを選
    - **Direct link:** **New download** を選択するか `Ctrl+N` を押し、URL を貼り付けて開始します。
    - **Video or audio:** YouTube または対応サイトの URL を貼り付け、品質または音声のみのモードを選択します。
    - **HLS or DASH:** **HLS/DASH** タブを開き、`.m3u8` プレイリストまたは `.mpd` マニフェストを貼り付けます。
+   - **保護されたコース動画:** 対応レッスンのページリンクを **Direct link** に貼り付けるか、ブラウザ拡張機能を有効にしてレッスンを再生し、キャプチャしたストリームを送信します。
    - **BitTorrent:** マグネットリンクまたは `.torrent` ファイルを開きます。
    - **Nyaa:** サイドバーの **Nyaa RSS** を開いて公式 Nyaa フィードを閲覧または検索し、結果を内蔵の BitTorrent クライアントに追加します。
    - **Manhwa:** **Manhwa** を開き、Asura Scans を検索してタイトルを選択し、個別または選択したチャプターを追加します。
@@ -389,6 +394,70 @@ Pulse は HTTP Live Streaming（HLS）と MPEG-DASH の動画をマニフェス�
 
 HLS/DASH のダウンロードには `yt-dlp` と `ffmpeg` が必要です。Pulse は **Settings → Tools** から yt-dlp をインストールでき、ffmpeg はシステムパスまたはユーザーデータから検出します。
 
+<a id="protected-course-videos"></a>
+## 保護されたコース動画
+
+Pulse は、対応する学習サイトでレッスンにすでにアクセスできる場合、保護されたコース動画をダウンロードできます。ダウンロードを許可されているレッスンだけ保存してください。
+
+- **コースアカウント：** **Settings → Accounts** を開いて、対応サイトのログインを追加します（現在は Classino のみ内蔵）。その後 **Save account** と **Test sign-in** を選びます。認証情報は OS のセキュアストレージで `lms-accounts.json` に暗号化され、保存後は再表示されず、設定のエクスポートとインポート、タスク状態、診断、Pulse Sync から除外されます。セキュアストレージが使えない場合、Pulse は平文を書く代わりにアカウントの保存を拒否します。
+- **レッスンリンク：** 対応レッスンページの URL を **New download → Direct link** に貼り付けます。Pulse はページを確認し、`360p (MD)`、`720p (HD)`、`1080p (FHD)` などの利用可能な品質と、編集可能なファイル名を表示します。ページがログインを要求する場合は **Settings → Accounts** へ誘導します。内蔵プロファイルが一致しない場合は、ブラウザキャプチャを要求します。
+- **ブラウザキャプチャ：** Pulse 拡張機能を有効にしてレッスンが再生できる状態で、拡張機能のポップアップからキャプチャした HLS または MP4 ストリームを送信します。キャプチャは保存済みアカウントなしでも動作し、ダウンロードが一覧に自動で追加されます。
+- **ネイティブエンジン：** コースダウンロードは yt-dlp ではなく Pulse 内蔵エンジンを使います。クリアな HLS と MP4、MP4 の Range レジューム、失敗した HLS セグメントの最大 4 回の再試行（待機は 3、6、9、12 秒）、再利用可能なセグメント状態、ffmpeg があれば HLS 出力から MP4 へのオプションの Remux に対応します。既定のファイル名はレッスン名と品質から作られ、`レッスン名_720p` のような形になります。
+- **制限：** DASH、AES-128、SAMPLE-AES、DRM 保護ストリーム、その他の暗号化形式は拒否されます。Pulse は DRM やアクセス制御を回避しません。キャプチャしたリンクは期限が切れます。新しいキャプチャを求められたら、レッスンをもう一度再生して再キャプチャしてください。
+
+<a id="mcp"></a>
+## ローカル MCP アクセス
+
+Pulse は任意の Model Context Protocol（MCP）サーバーを `127.0.0.1` で動かせます。AI アシスタントや他のローカル MCP クライアントがダウンロードを確認・管理できます。サーバーは既定では無効で、Bearer トークンが必要で、外部インターフェースでは一切リッスンしません。
+
+1. **Settings → MCP** を開き、**Enable local MCP server** をオンにします。
+2. 既定ポート `47831` のままにするか、`1024` から `65535` のポートを選び、保存します。
+3. **Server status** が **Running** を表示していることを確認します。エンドポイントは `http://127.0.0.1:<port>/mcp` です。
+4. **Copy HTTP config** または **Copy stdio config** で完成した JSON スニペットをコピーします。コピーした JSON にはアクセストークンが含まれるため、秘密に保ってください。トークンを交換しクライアントを更新するには **Rotate token** を使います。
+
+HTTP クライアント設定：
+
+```json
+{
+  "mcpServers": {
+    "pulse": {
+      "type": "http",
+      "url": "http://127.0.0.1:<port>/mcp",
+      "headers": {
+        "Authorization": "Bearer <token>"
+      }
+    }
+  }
+}
+```
+
+stdio ブリッジ設定：
+
+```json
+{
+  "mcpServers": {
+    "pulse": {
+      "command": "<path to Pulse executable>",
+      "args": ["<path to pulse-mcp.cjs>"],
+      "env": {
+        "ELECTRON_RUN_AS_NODE": "1",
+        "PULSE_MCP_URL": "http://127.0.0.1:<port>/mcp",
+        "PULSE_MCP_TOKEN": "<token>"
+      }
+    }
+  }
+}
+```
+
+パッケージ済みアプリは stdio ブリッジを `resources/mcp/pulse-mcp.cjs` に同梱します。ソースのチェックアウトでは、同じパスがリポジトリのルートにあります。
+
+サーバーは 14 個のツールを提供します：`pulse_get_status`、`pulse_list_downloads`、`pulse_get_download`、`pulse_list_queues`、`pulse_get_usage`、`pulse_probe_url`、`pulse_add_download`、`pulse_pause_download`、`pulse_resume_download`、`pulse_cancel_download`、`pulse_retry_download`、`pulse_remove_download`、`pulse_set_download_queue`、`pulse_set_download_priority`。一覧と使用量のツールは 1〜100 件のページネーション（既定 20 件）に対応し、すべてのツールが `markdown` または `json` を返します。
+
+- **ダウンロードの追加：** `pulse_add_download` はマグネット、直接リンク、単一動画ページ、マニフェスト、準備完了のコースページを受け付けます。プレイリスト、FTP/FTPS リンク、認証情報を埋め込んだ URL は拒否されます。`formatId` で形式を、`queueId` でキューを選択します。
+- **タスク制御：** 一時停止はキュー内または実行中のタスク、再開は一時停止・失敗・キャンセル・スケジュール済みタスク、再試行は失敗またはキャンセル済みタスクで動作します。優先度は `-2` から `2` です。新しいリンクが必要な Pulse Sync タスクは MCP から再開や再試行ができません。
+- **ファイル削除：** 既定では無効です。ダウンロード記録の削除はファイルを消しませんが、**Settings → MCP** で **Allow MCP tools to delete files** を有効にすると消えます。
+- **セキュリティ：** すべてのリクエストに Bearer トークンが必要です。サーバーはローカルの `Host` と `Origin` ヘッダーを確認し、`POST`、`GET`、`DELETE` のみを受け付け、リクエスト本体を 1 MiB に制限し、ツール出力から認証情報、ヘッダー、署名付き URL のクエリ文字列を取り除きます。トークンを秘密に保ち、ポートをプロキシやトンネル経由で公開しないでください。
+
 ## 起動と一括操作
 
 - **トレイへの最小化起動：** **Settings → General → Start minimized to the tray at login** を有効にすると、Windows または Linux が Pulse を自動起動したときに邪魔にならないようになります。トレイアイコンからメインウィンドウは引き続き開けます。
@@ -396,7 +465,7 @@ HLS/DASH のダウンロードには `yt-dlp` と `ffmpeg` が必要です。Pul
 - **複数選択：** ダウンロード一覧の上にある **Select** を選び、任意のダウンロードにチェックを入れてから、まとめて一時停止、再開、別のキューへの移動、削除を行えます。
 - **ダウンロードキュー：** サイドバーの **Manage queues** を開くと、名前付きキューを追加し、日をまたぐ時間帯を含む毎日の時間枠を設定し、キューごとの同時ダウンロード数を制限し、新しいダウンロードに使用するキューを選択できます。夜間、勤務時間、週末のスケジュールにはクイックプリセットがあり、各キューにはローカル時刻の状態、次回の切り替え、ライブカウントダウンが表示されます。境界は正確な分単位で適用され、スリープや時計の変更後は 1 秒のフォールバックがあります。
 - **スケジュールされたダウンロード：** **New download** またはダウンロードの詳細パネルで将来のローカル時刻を選択します。Pulse はその時刻まで転送を一時停止したままにし、時刻になると自動的に開始します。タイマーをキャンセルするには **Clear schedule** を使用します。
-- **バックアップと復元：** **Settings → Tools → Export settings** は、設定、ルール、フィード、ウォッチ、購読の JSON コピーを保存します。**Import settings** でそのファイルを復元します。Cookie、パスワード、GitHub トークンは意図的に除外されます。
+- **バックアップと復元：** **Settings → Tools → Export settings** は、設定、ルール、フィード、ウォッチ、購読の JSON コピーを保存します。**Import settings** でそのファイルを復元します。Cookie、パスワード、GitHub トークン、MCP アクセストークン、コースアカウントは意図的に除外されます。プロキシ認証情報も除去されます。インポートしても MCP やファイル削除は有効になりません。
 
 ## 自動再試行とフォルダー整理
 

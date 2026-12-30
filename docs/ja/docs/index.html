@@ -77,6 +77,8 @@
         <a href="#downloads">直接ダウンロード、キュー、スケジュール</a>
         <a href="#video">動画と音声 (yt-dlp)</a>
         <a href="#streams">HLS と DASH ストリーム</a>
+        <a href="#lms">保護されたコース動画</a>
+        <a href="#mcp">MCP アクセス</a>
         <a href="#torrents">トレントとウォッチルール</a>
         <a href="#ftp">FTP と FTPS ブラウザ</a>
         <a href="#extension">ブラウザ拡張機能</a>
@@ -476,6 +478,143 @@
 <li><strong>字幕の有無を品質と分けて確認する:</strong> マニフェストに字幕表現が含まれていても、保存形式によっては字幕が映像ファイルとは別になる場合があります。用途に合わせて選びます。</li>
 </ul>
 <div class="doc-note">HLS/DASH で解析に失敗する場合は、yt-dlp の更新、ffmpeg の有無、必要なヘッダー情報の順に確認してください。ブラウザ側の検出方法は <a href="#extension">ブラウザ拡張機能</a> で詳しく扱います。</div>
+    </section>
+
+    <section class="doc-section reveal" id="lms"><h2>保護されたコース動画</h2>
+<p>対応する学習サイトでレッスンにすでにアクセスできる場合、Pulse は保護されたコース動画を準備してダウンロードできます。ダウンロードが許可されているコンテンツだけ保存し、各サイトの利用規約を守ってください。</p>
+<h3>サポートされるもの</h3>
+<ul>
+<li><strong>内蔵の学習サイトプロファイル:</strong> 現在は Classino のみ内蔵プロバイダーです。<code>https://panel.classino.com/my-courses/sessions/&lt;id&gt;/video</code> のようなレッスンページに一致します。</li>
+<li><strong>ストリームの種類:</strong> クリアな HLS と MP4 ストリーム。DASH、AES-128、SAMPLE-AES、DRM 保護ストリーム、その他の暗号化形式は拒否されます。</li>
+<li><strong>ブラウザキャプチャのフォールバック:</strong> 内蔵プロファイルがないサイトでも、Pulse ブラウザ拡張機能で動作できます。レッスンが再生できる状態で、拡張機能に HLS または MP4 ストリームをキャプチャさせます。</li>
+</ul>
+<div class="doc-note">Pulse は DRM、ペイウォール、サイトのアクセス制御を回避しません。レッスンが DRM を使っている場合、またはアカウントが再生できない場合、Pulse はダウンロードできません。</div>
+<h3>コースアカウントを保存する</h3>
+<ol>
+<li><strong>Settings → Accounts</strong> を開き、<strong>Course accounts</strong> を探します。</li>
+<li>学習サイトのサインイン詳細を入力します。Classino の場合は、携帯番号とパスワードを入力します。</li>
+<li><strong>Save account</strong> を選び、その後 <strong>Test sign-in</strong> でログインを確認します。</li>
+</ol>
+<p>アカウントは OS のセキュアストレージ（Electron <code>safeStorage</code>）で暗号化され、Electron の <code>userData</code> フォルダーにある <code>lms-accounts.json</code> に書き込まれます。Pulse は平文にはフォールバックしません。システムでセキュアストレージが使えない場合、アカウントの保存は明確なメッセージで拒否されます。保存済みパスワードは再表示されません。アカウントを変更するには、パスワードを再入力してから保存します。アカウントを削除するとローカルファイルから削除されます。</p>
+<p>コースアカウントはこのデバイスに残ります。設定のエクスポートとインポート、タスク状態、診断、Pulse Sync から除外されます。ブラウザ拡張機能のキャプチャフローは保存済みアカウントなしでも動作します。</p>
+<h3>ページリンクからレッスンをダウンロードする</h3>
+<ol>
+<li>レッスンのページリンクをコピーします（署名付きストリーム URL ではありません）。<strong>New download</strong> の <strong>Direct link</strong> フィールドに貼り付けます。</li>
+<li>Pulse はページを確認します。状態が準備完了になると、<code>360p (MD)</code>、<code>720p (HD)</code>、<code>1080p (FHD)</code> のような利用可能な品質と、編集可能なファイル名を表示します。</li>
+<li>品質を選んでダウンロードを開始します。既定のファイル名はレッスン名と品質から作られ、`レッスン名_720p` のような形になります。タイトルが利用できない場合、Pulse は短い <code>classino-xxxxxxxx</code> 名にフォールバックします。</li>
+</ol>
+<p>リンクに注意が必要場合、Pulse は次にすべきことを説明します:</p>
+<table class="doc-table">
+<tr><th>状態</th><th>意味</th><th>次のステップ</th></tr>
+<tr><td><strong>サインインが必要</strong></td><td>ページに保存済みアカウントがない、認証情報が拒否された、またはアカウントを使えない。</td><td><strong>Settings → Accounts</strong> でアカウントを追加または更新し、リンクを再確認します。</td></tr>
+<tr><td><strong>ブラウザキャプチャが必要</strong></td><td>内蔵プロファイルがサイトと一致しない、またはストリームが直接マニフェストとして公開されていない。</td><td>ブラウザ拡張機能をインストールし、レッスンを再生してストリームをキャプチャします。</td></tr>
+<tr><td><strong>エラー</strong></td><td>サイトに到達できない、またはリンクが認識されたコースページではない。</td><td>接続を確認し、レッスンページのリンクを再貼り付けします。</td></tr>
+</table>
+<p>リンクチェックが準備完了になる前に、コースダウンロードを送信することはできません。アカウント追加やキャプチャ完了後にリンクを再確認すると、品質リストが更新されます。</p>
+<h3>ブラウザ拡張機能で保護されたレッスンをキャプチャする</h3>
+<ol>
+<li>ブラウザ拡張機能をインストールし、Pulse でブラウザ統合を有効にします。<a href="#extension">ブラウザ拡張機能</a> セクションを参照してください。</li>
+<li>レッスンが再生できる状態でレッスンを開き、数秒間動画を再生します。拡張機能は認識されたコースページ上の HLS と MP4 ストリームを監視します。</li>
+<li>キャプチャしたストリームを拡張機能のポップアップから送信します。Pulse はページ URL とストリームメタデータ添付のコースタスクとして追加します。コースページ上では、キャプチャは yt-dlp タスクではなくネイティブのコースダウンロードになります。DASH とコース以外のページは通常のキャプチャ動作を維持します。</li>
+</ol>
+<h3>コースダウンロードエンジンの仕組み</h3>
+<ul>
+<li><strong>ネイティブエンジン:</strong> コスタスクは yt-dlp ではなく Pulse 内蔵エンジンで実行されます。</li>
+<li><strong>MP4 ダウンロード:</strong> Pulse は HTTP Range リクエストでファイルを取得し、サーバーが対応していればレジュームします。</li>
+<li><strong>HLS ダウンロード:</strong> Pulse は各セグメントをダウンロードし、失敗セグメントを最大 4 回、待ち 3、6、9、12 秒で再試行し、一時停止や再起動後に保存済みセグメント状態を再利用します。</li>
+<li><strong>Remux:</strong> ffmpeg が利用可能な場合、Pulse は完了した HLS 出力を再エンコードせずに MP4 へ Remux します。ffmpeg がない場合、Pulse は読み取り可能な HLS 出力を維持します。</li>
+<li><strong>期限切れキャプチャ:</strong> キャプチャしたストリームリンクは期限が切れます。ダウンロードが新しいキャプチャを求めたら、レッスンをもう一度再生して拡張機能から再キャプチャします。</li>
+</ul>
+<h3>コツとよくある間違い</h3>
+<ul>
+<li><strong>ストリーム URL ではなくレッスンページリンクを使う:</strong> アカウントベースのダウンロードにはコースページアドレスを貼り付けます。署名付きストリーム URL はすぐ期限が切れ、安定した入力ではありません。</li>
+<li><strong>キャプチャ前に再生する:</strong> 拡張機能はページが実際に要求したストリームだけキャプチャできます。再生を開始し、数秒待ってから送信します。</li>
+<li><strong>Classino の直接リンク:</strong> 内蔵プロファイルは保存済みアカウントでレッスンを解決します。ページが DASH または暗号化ストリームだけを提供する場合、ダウンロードは回避されず拒否されます。</li>
+<li><strong>アカウントを秘密にする:</strong> 設定エクスポートにはコースアカウントやパスワードは含まれませんし、マシンでセキュアストレージが利用可能である必要があります。</li>
+</ul>
+    </section>
+
+    <section class="doc-section reveal" id="mcp"><h2>MCP アクセス</h2>
+<p>Pulse は任意の Model Context Protocol（MCP）サーバーを含み、AI アシスタントや他のローカル MCP クライアントがダウンロードを確認・管理できるようにします。サーバーは既定では無効で、<code>127.0.0.1</code> でのみリッスンし、bearer トークンが必要です。</p>
+<h3>ローカルサーバーを有効にする</h3>
+<ol>
+<li><strong>Settings → MCP</strong> を開き、<strong>Enable local MCP server</strong> をオンにします。</li>
+<li><code>1024</code> から <code>65535</code> のポートを選びます。既定は <code>47831</code> です。保存で変更が適用されます。</li>
+<li><strong>Server status</strong> が <strong>Running</strong> を表示していることを確認し、エンドポイント <code>http://127.0.0.1:&lt;port&gt;/mcp</code> をメモします。</li>
+<li><strong>Copy token</strong> でアクセストークンをコピーするか、<strong>Rotate token</strong> で新しいトークンを生成します。トークンをローテーションすると、既存のクライアント設定はすぐ無効になります。</li>
+</ol>
+<p>MCP クライアントにダウンロード済みファイルをディスクから削除させたい場合を除き、<strong>Allow MCP tools to delete files</strong> はオフのままにします。オフのとき、MCP はファイルを削除せずにダウンロード記録を削除できます。</p>
+<h3>クライアント設定</h3>
+<p>同じページに、MCP クライアントへコピーできる 2 つの JSON スニペットがあります。プレースホルダーをポートとトークンに置き換えます。コピーした JSON には実際のトークンが含まれるため、秘密に保ってください。</p>
+<p><strong>HTTP トランスポート:</strong></p>
+<pre><code>{
+  "mcpServers": {
+    "pulse": {
+      "type": "http",
+      "url": "http://127.0.0.1:&lt;port&gt;/mcp",
+      "headers": {
+        "Authorization": "Bearer &lt;token&gt;"
+      }
+    }
+  }
+}</code></pre>
+<p><strong>stdio ブリッジ:</strong></p>
+<pre><code>{
+  "mcpServers": {
+    "pulse": {
+      "command": "&lt;path to Pulse executable&gt;",
+      "args": ["&lt;path to pulse-mcp.cjs&gt;"],
+      "env": {
+        "ELECTRON_RUN_AS_NODE": "1",
+        "PULSE_MCP_URL": "http://127.0.0.1:&lt;port&gt;/mcp",
+        "PULSE_MCP_TOKEN": "&lt;token&gt;"
+      }
+    }
+  }
+}</code></pre>
+<p>stdio ブリッジは MCP メッセージをローカル HTTP エンドポイントへ転送します。パッケージ済みアプリはそれを <code>resources/mcp/pulse-mcp.cjs</code> に同梱します。ソースのチェックアウトでは、同じパスがリポジトリのルートにあります。</p>
+<h3>利用可能なツール</h3>
+<p>Pulse は 14 個のツールを公開します。一覧、キュー、使用量のツールは <code>limit</code> 1〜100（既定 20）と <code>offset</code> によるページネーションに対応します。すべてのツールが <code>format</code> を <code>markdown</code>（既定）または <code>json</code> として受け入れます。</p>
+<table class="doc-table">
+<tr><th>ツール</th><th>役割</th></tr>
+<tr><td><code>pulse_get_status</code></td><td>アプリバージョン、ダウンロード数、速度、ツールの利用可否、ブラウザブリッジ状態、MCP 状態を返します。</td></tr>
+<tr><td><code>pulse_list_downloads</code></td><td>状態、種類、キュー、検索テキストでダウンロードを一覧表示し、絞り込みます。</td></tr>
+<tr><td><code>pulse_get_download</code></td><td>ID で 1 つのダウンロードの安全な詳細を返します。</td></tr>
+<tr><td><code>pulse_list_queues</code></td><td>スケジュール、制限、タスク数付きでキューを一覧表示します。</td></tr>
+<tr><td><code>pulse_get_usage</code></td><td>種類、カテゴリ、ホスト、タスク別の集計使用量を、任意の期間付きで返します。</td></tr>
+<tr><td><code>pulse_probe_url</code></td><td>直接リンク、動画ページ、マニフェスト、マグネット、認識されたコースページを追加せずに検査します。</td></tr>
+<tr><td><code>pulse_add_download</code></td><td>マグネット、直接リンク、単一動画ページ、マニフェスト、準備完了のコースページを追加します。キュー、ファイル名、フォーマット選択、開始フラットに対応します。</td></tr>
+<tr><td><code>pulse_pause_download</code></td><td>キュー内、接続中、ダウンロード中、検証中のタスクを一時停止します。</td></tr>
+<tr><td><code>pulse_resume_download</code></td><td>一時停止、失敗、キャンセル、スケジュール済みのタスクを再開します。</td></tr>
+<tr><td><code>pulse_cancel_download</code></td><td>キュー内、スケジュール済み、またはアクティブなタスクをキャンセルし、一時停止として保持します。</td></tr>
+<tr><td><code>pulse_retry_download</code></td><td>失敗またはキャンセル済みのタスクを再試行します。</td></tr>
+<tr><td><code>pulse_remove_download</code></td><td>ダウンロード記録を削除します。ファイル削除は明示的な MCP ファイル削除設定が必要です。</td></tr>
+<tr><td><code>pulse_set_download_queue</code></td><td>ダウンロードを別のキューへ移動します。</td></tr>
+<tr><td><code>pulse_set_download_priority</code></td><td>優先度を <code>-2</code> から <code>2</code> に設定します。</td></tr>
+</table>
+<h3>制限と挙動</h3>
+<ul>
+<li><strong>プレイリストなし:</strong> YouTube と対応サイトのプレイリストは MCP では拒否されます。代わりに単一の動画リンクを追加します。</li>
+<li><strong>MCP 経由の FTP や FTPS なし:</strong> FTP と FTPS 転送はデスクトップインターフェースで追加します。</li>
+<li><strong>ツール引数に認証情報なし:</strong> MCP ツールは認証情報を埋め込んだ URL を受け取りません。LMS サインインは <strong>Settings → Accounts</strong> にあるべきものです。</li>
+<li><strong>コースページは準備完了であること:</strong> MCP 経由でコースページを追加すると、デスクトップアプリと同じチェックが実行され、状態が選択された品質で準備完了の場合のみ成功します。</li>
+<li><strong>Sync リンク:</strong> 新しいリンクが必要な Pulse Sync ダウンロードは、MCP から再開や再試行ができません。</li>
+</ul>
+<h3>セキュリティとプライバシー</h3>
+<ul>
+<li>サーバーは既定ではオフで、<code>127.0.0.1</code> にのみバインドします。Host ヘッダーがローカルエンドポイントと一致する場合のみリクエストを受け入れ、クロスオリジンのブラウザリクエストを拒否します。CORS アクセスはありません。</li>
+<li>すべてのリクエストに <code>Authorization: Bearer &lt;token&gt;</code> が必要です。Pulse は base64url でエンコードされた 256 ビットのランダムトークンを生成します。HTTP サーバーは 32〜128 個の URL 安全文字を受け入れます。トークンは <code>pulse-state.json</code> に保存され、設定エクスポートから除外されます。</li>
+<li>リクエストは <code>POST</code>、<code>GET</code>、<code>DELETE</code> に限定され、リクエスト本体は 1 MiB に制限されます。</li>
+<li>ツール出力はヘッダー、bearer トークン、認証情報のペア、マグネットリンク、署名付き URL クエリ文字列をマスクします。Cookie、パスワード、ヘッダーなどの機密フィールドは返されません。</li>
+<li>ファイル削除は既定ではオフです。オンにすると、トークンを持つ接続中の MCP クライアントがすべてダウンロード済みファイルを削除できるため、信頼できるクライアントだけで有効にします。</li>
+</ul>
+<h3>コツとよくある間違い</h3>
+<ul>
+<li><strong>ポートやトークンを変更後は新しい設定をコピーする:</strong> 既存クライアントは古いエンドポイントやトークンを保持し、更新されるまでエラーを受け取ります。</li>
+<li><strong>トークンを秘密にする:</strong> HTTP と stdio のスニペットにはアクセストークンが含まれます。issue 報告や共有ファイルに貼り付けないでください。</li>
+<li><strong>HTTP サーバーに到達できないクライアントでは stdio ブリッジを使う:</strong> HTTP エンドポイントは引き続き必要です。ブリッジは stdio MCP メッセージをそれへ変換するだけです。</li>
+<li><strong>MCP はローカル専用:</strong> ポートをプロキシ、ポートフォワード、リバーストンネル経由で公開しないでください。</li>
+</ul>
     </section>
 
     <section class="doc-section reveal" id="torrents"><h2>トレントとウォッチルール</h2>
@@ -1071,7 +1210,7 @@ https://proxy.example.com:8443</code></pre>
 
     <section class="doc-section reveal" id="settings"><h2>設定、バックアップ、ローカルデータ</h2>
 <h3>バックアップと復元</h3>
-<p><strong>Settings → Tools → Export settings</strong> は、設定、ルール、フィード、ウォッチ、購読の JSON コピーを保存します。<strong>Import settings</strong> でそのファイルをこのマシンや別のマシンに復元できます。Cookie、パスワード、GitHub トークンは意図的に除外されます。インポート後に再追加してください。</p>
+<p><strong>Settings → Tools → Export settings</strong> は、設定、ルール、フィード、ウォッチ、購読の JSON コピーを保存します。<strong>Import settings</strong> でそのファイルをこのマシンや別のマシンに復元できます。Cookie、パスワード、GitHub トークン、MCP アクセストークン、コースアカウントは意図的に除外され、プロキシ認証情報は除去されます。インポート後に機密情報を再追加してください。インポートしても MCP サーバーや MCP ファイル削除は有効になりません。</p>
 <h3>通知と起動</h3>
 <ul>
 <li><strong>Settings → General → Show a notification when a download finishes or fails</strong> をオンにすると、ダウンロード完了/失敗時にシステム通知が表示されます。失敗時はタスク名とエラー詳細が含まれます。通知はベストエフォートで、OS のサポートに依存します。 再試行が待機中のあいだは、失敗通知は表示されません。</li>
@@ -1085,26 +1224,28 @@ https://proxy.example.com:8443</code></pre>
 <h3>Pulse のデータ保存場所</h3>
 <ul>
 <li>設定とタスク状態は Electron の <code>userData</code> ディレクトリの <code>pulse-state.json</code> に保存されます。すべてデバイス上に留まり、アカウントは不要です。</li>
+<li>保存済みコースアカウントは同じ <code>userData</code> フォルダーの <code>lms-accounts.json</code> にあります。認証情報は OS のセキュアストレージで暗号化され、平文へのフォールバックはありません。</li>
+<li>MCP アクセストークンと MCP 設定は <code>pulse-state.json</code> にあります。このファイルを機密として扱い、トークンが設定エクスポートから除外されることを覚えておいてください。</li>
 <li>未完了の HTTP ダウンロードは、対象ファイルの横に <code>.pulse-part</code> と <code>.pulse-meta</code> のサイドカーを使います。</li>
 <li>プロキシ設定も同じ状態ファイルに保存されます。埋め込んだプロキシ認証情報は平文で保存されるため、そのファイルのバックアップは慎重に扱ってください。</li>
 <li>オプションの <code>yt-dlp</code> と <code>ffmpeg</code> バイナリは <code>resources/bin/</code> に置いてアプリに同梱できます。置かない場合、Pulse はシステムパスやユーザーデータから検出し、<strong>Settings → Tools</strong> から yt-dlp をインストールできます。</li>
 </ul><h3>仕組み</h3>
 <p>Pulse の設定とタスク状態は、Electron の <code>userData</code> ディレクトリにある <code>pulse-state.json</code> にまとめて保存されます。macOS では、その場所は <code>~/Library/Application Support/pulse-download-manager</code> であり、その中に <code>pulse-state.json</code> が置かれます。すべてはデバイス上に留まり、アカウントは必要ありません。設定のエクスポートは、環境設定、ルール、フィード、ウォッチ、購読を JSON ファイルとして書き出すためのものであり、ダウンロード済みファイルそのものをバックアップする機能ではありません。</p>
-<p><strong>Settings → Tools → Export settings</strong> で保存される内容には、Cookie、パスワード、GitHub トークンは意図的に含まれません。<strong>Import settings</strong> で復元した後は、必要な認証情報を再追加します。プロキシ設定は同じ状態ファイルに保存され、埋め込んだ認証情報は平文で保持されます。<code>yt-dlp</code> と <code>ffmpeg</code> のバイナリは、任意で <code>resources/bin/</code> に置いて同梱できます。置かない場合は、Pulse がシステムパスやユーザーデータフォルダーから検出し、<strong>Settings → Tools</strong> から yt-dlp をインストールできます。</p>
+<p><strong>Settings → Tools → Export settings</strong> で保存される内容には、Cookie、パスワード、GitHub トークン、MCP アクセストークン、コースアカウントは意図的に含まれません。<strong>Import settings</strong> で復元した後は、必要な認証情報を再追加します。プロキシ設定は同じ状態ファイルに保存され、埋め込んだ認証情報は平文で保持されます。<code>yt-dlp</code> と <code>ffmpeg</code> のバイナリは、任意で <code>resources/bin/</code> に置いて同梱できます。置かない場合は、Pulse がシステムパスやユーザーデータフォルダーから検出し、<strong>Settings → Tools</strong> から yt-dlp をインストールできます。</p>
 <h3>新しい PC へ移行する例</h3>
-<p>作業用 PC を交換し、キュー設定やウォッチ、購読を引き継ぎたい場面を想定します。まず旧 PC で <strong>Settings → Tools → Export settings</strong> を実行し、JSON ファイルを安全な場所へ保存します。次に新 PC の Pulse で <strong>Import settings</strong> を使い、そのファイルを取り込みます。その後、Cookie、GitHub トークン、プロキシ認証のように、意図的に書き出されない情報を再設定します。</p>
+<p>作業用 PC を交換し、キュー設定やウォッチ、購読を引き継ぎたい場面を想定します。まず旧 PC で <strong>Settings → Tools → Export settings</strong> を実行し、JSON ファイルを安全な場所へ保存します。次に新 PC の Pulse で <strong>Import settings</strong> を使い、そのファイルを取り込みます。その後、Cookie、GitHub トークン、コースアカウント、MCP アクセストークン、プロキシ認証のように、意図的に書き出されない情報を再設定します。</p>
 <ol>
 <li>旧 PC で <strong>Export settings</strong> を実行し、ファイル名と保存場所を確認します。この時点では、ダウンロード済みファイルは含まれません。</li>
 <li>新 PC で Pulse を起動し、<strong>Import settings</strong> から保存した JSON を読み込みます。設定、ルール、フィード、ウォッチ、購読が復元されます。</li>
 <li>通知、保存先、自動起動、速度制限などの一般設定を確認します。特に <strong>Settings → General</strong> のダウンロードフォルダーは、新 PC の実在するフォルダーを指す必要があります。</li>
-<li><strong>Settings → Tools → GitHub token</strong> が空であれば、必要な場合だけトークンを再追加します。プロキシの認証情報も、必要なら再入力します。</li>
+<li><strong>Settings → Tools → GitHub token</strong> が空であれば、必要な場合だけトークンを再追加します。コースアカウントと MCP アクセストークンも再作成し、MCP を使う場合は新マシンでサーバーを有効にして新しいクライアント設定をコピーします。プロキシの認証情報も、必要なら再入力します。</li>
 <li>小さな直接ダウンロードを一つ実行し、保存先と通知が期待どおりか確認して移行を終えます。</li>
 </ol>
 <p>起動と通知の設定も、この画面に集まっています。<strong>Settings → General → Show a notification when a download finishes or fails</strong> をオンにすると、完了や失敗のときにシステム通知が出ます。失敗時はタスク名とエラー詳細が含まれます。<strong>Start minimized to the tray at login</strong> を有効にすると、Windows または Linux が Pulse を自動起動したときに、トレイへ最小化された状態で開始します。<strong>Launch Pulse when the system starts</strong> は自動起動そのものを制御しますが、ポータブルビルドでは有効になりません。macOS では、アプリ内の自動起動の対象はインストール済み Windows/Linux ビルドであり、必要ならログイン項目を手動で登録します。</p>
 <table class="doc-table">
 <tr><th>項目</th><th>エクスポートに含まれるか</th><th>移行後の扱い</th></tr>
 <tr><td>環境設定、ルール、フィード、ウォッチ、購読</td><td>はい</td><td><strong>Import settings</strong> で復元されます</td></tr>
-<tr><td>Cookie、パスワード、GitHub トークン</td><td>いいえ、意図的に除外されます</td><td>必要に応じて再追加します</td></tr>
+<tr><td>Cookie、パスワード、GitHub トークン、MCP アクセストークン、コースアカウント</td><td>いいえ、意図的に除外されます</td><td>必要に応じて再追加します</td></tr>
 <tr><td>ダウンロード済みファイル</td><td>いいえ</td><td>別途コピーするか、再ダウンロードします</td></tr>
 <tr><td>未完了転送のサイドカー</td><td>設定ファイルには含まれません</td><td><code>.pulse-part</code> と <code>.pulse-meta</code> を伴う扱いが必要です</td></tr>
 </table>
@@ -1117,7 +1258,7 @@ https://proxy.example.com:8443</code></pre>
 <li><strong>通知やトレイ設定を起動設定と混同しない:</strong> 通知、トレイへ最小化、自動起動そのものは別の設定です。ログイン時に静かに始めたい場合は、自動起動と <strong>Start minimized to the tray at login</strong> の両方を確認します。</li>
 </ul>
 <h3>状態ファイルと設定エクスポートの違い</h3>
-<p>設定のエクスポートで得られる JSON は、移行用の持ち運びに適した形であり、環境設定、ルール、フィード、ウォッチ、購読をまとめたものです。一方、<code>pulse-state.json</code> は、Pulse が現在使っている状態そのものです。タスクの進捗や、プロキシ設定のような実行時の情報を含みます。両者を混同すると、「エクスポートしたのでタスクも復元できるはずだ」という誤解が生じます。エクスポートに Cookie、パスワード、GitHub トークンは含まれません。復元後は、それらの情報を必要な範囲で再追加します。</p>
+<p>設定のエクスポートで得られる JSON は、移行用の持ち運びに適した形であり、環境設定、ルール、フィード、ウォッチ、購読をまとめたものです。一方、<code>pulse-state.json</code> は、Pulse が現在使っている状態そのものです。タスクの進捗や、プロキシ設定のような実行時の情報を含みます。両者を混同すると、「エクスポートしたのでタスクも復元できるはずだ」という誤解が生じます。エクスポートに Cookie、パスワード、GitHub トークン、MCP アクセストークン、コースアカウントは含まれません。復元後は、それらの情報を必要な範囲で再追加します。</p>
 <ol>
 <li>移行前には、<strong>Settings → Tools → Export settings</strong> で JSON を書き出します。ファイルの保存場所を明確にしておきます。</li>
 <li>新しい環境では <strong>Import settings</strong> を使い、その JSON を読み込みます。保存先フォルダーは新しい環境の実在する場所に合わせ直します。</li>
