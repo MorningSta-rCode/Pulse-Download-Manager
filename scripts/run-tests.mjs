@@ -74,7 +74,7 @@ try {
       } else {
         exitCode = run(
           ['--require', join(root, 'scripts/register-test-aliases.cjs'), '--test', ...files],
-          { ...process.env, TEST_DIST_ROOT: multinetOutDir }
+          { ...process.env, TEST_DIST_ROOT: multinetOutDir, NODE_PATH: join(root, 'node_modules') }
         )
       }
     }
